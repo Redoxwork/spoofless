@@ -7,7 +7,7 @@ import { OFFLINE, offlineError, savedScan, savedCheck } from './snapshot.js';
 const ENV = (import.meta.env && import.meta.env.VITE_BSC_RPCS) || '';
 // Our read-only gateway (worker/): reads full BNB history through a private node whose key stays on
 // the server. Tried first on every call; the free public servers below are the fallback.
-export const GATEWAY = (import.meta.env && import.meta.env.VITE_GATEWAY) || '';
+export const GATEWAY = (import.meta.env && import.meta.env.VITE_GATEWAY) || 'https://spoofless-rpc.davidwork5366.workers.dev';
 export const RPCS = (ENV ? ENV.split(',') : [
   'https://bsc-rpc.publicnode.com',
   'https://bsc.drpc.org',
