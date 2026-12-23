@@ -9,10 +9,24 @@ const DEFAULT_RPCS = [
   'https://bsc.meowrpc.com',
 ];
 
-export const RPCS = (process.env.BSC_RPCS || '')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
+// BSC_RPCS may hold one or more endpoints, separated by commas, spaces or
+// new lines. A bare NodeReal API key also works.
+function normalize(raw) {
+  let v = raw.trim().replace(/^["'<]+|["'>]+$/g, '');
+  if (!v) return null;
+  const ws = v.match(/^wss:\/\/([^/]*nodereal\.io)\/ws\/v1\/([A-Za-z0-9]+)/);
+  if (ws) return `https://bsc-mainnet.nodereal.io/v1/${ws[2]}`;
+  if (/^[A-Za-z0-9]{16,}$/.test(v)) return `https://bsc-mainnet.nodereal.io/v1/${v}`;
+  if (!/^https?:\/\//.test(v) && /\./.test(v)) v = 'https://' + v;
+  try { return new URL(v).toString().replace(/\/$/, ''); } catch { return null; }
+}
+
+const rawSecret = process.env.BSC_RPCS || '';
+export const RPCS = rawSecret.split(/[\s,]+/).map(normalize).filter(Boolean);
+if (rawSecret && !RPCS.length) {
+  // Describe the shape only, never the value.
+  console.log(`BSC_RPCS is set (${rawSecret.length} characters) but holds no usable link; falling back to public endpoints.`);
+}
 if (RPCS.length === 0) RPCS.push(...DEFAULT_RPCS);
 
 let cursor = 0;
