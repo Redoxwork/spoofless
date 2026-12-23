@@ -90,7 +90,8 @@ export async function home(node) {
   const t = TIMING[store.settings.timing];
   const fromRow = h('div', { class: 'from-row' });
   const paintFrom = () => {
-    if (!session.address) { fromRow.replaceChildren(h('span', { class: 'label', style: 'margin:0' }, 'Pay from'), h('a', { class: 'btn ghost', href: '#/connect', style: 'min-height:40px;padding:0 16px' }, 'Connect a wallet')); return; }
+    fromRow.hidden = !session.address;
+    if (!session.address) { fromRow.replaceChildren(); return; }
     const onBnb = session.chainId === 56;
     fromRow.replaceChildren(h('span', { class: 'label', style: 'margin:0' }, 'Pay from'),
       onBnb ? h('a', { class: 'wallet-chip', href: '#/settings', title: 'Wallet settings' }, h('span', { class: 'dot ok' }), `${session.name || 'Wallet'}  ${session.address.slice(0, 6)}...${session.address.slice(-4)}`)

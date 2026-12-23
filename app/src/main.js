@@ -1,6 +1,6 @@
 import './styles.css';
-import { h, $, ICON, LOGO, toast } from './ui.js';
-import { session, onWallet, wallets, connect } from './wallet.js';
+import { h, $, ICON, LOGO, toast, copy, addrUrl } from './ui.js';
+import { session, onWallet, wallets, connect, switchToBnb, disconnect } from './wallet.js';
 import { networkMeter } from './chain.js';
 import * as V from './views.js';
 
@@ -36,6 +36,25 @@ async function refreshMeter() {
 }
 function $$meters() { document.querySelectorAll('[data-meter]').forEach((n) => n.replaceChildren(meterEl())); }
 
+// Top bar pill: Connect wallet, the connected wallet with a small menu, or a switch-network ask.
+function topWallet() {
+  if (!session.address) return h('a', { class: 'pill-btn', href: '#/connect' }, h('span', { html: ICON.wallet }), 'Connect wallet');
+  if (session.chainId !== 56) return h('button', { class: 'pill-btn warn', type: 'button', onclick: () => switchToBnb().catch(() => toast('Your wallet did not switch. Pick BNB Chain in the wallet.', 'bad')) }, h('span', { class: 'dot bad' }), 'Switch to BNB');
+  const a = session.address;
+  const menu = h('div', { class: 'pill-menu', role: 'menu', hidden: true },
+    h('p', { class: 'tiny muted', style: 'margin:2px 10px 6px' }, `${session.name || 'Wallet'} on BNB Chain`),
+    h('button', { role: 'menuitem', type: 'button', onclick: () => { copy(a, 'Address copied'); close(); } }, h('span', { html: ICON.copy }), 'Copy address'),
+    h('a', { role: 'menuitem', href: addrUrl(a), target: '_blank', rel: 'noopener', onclick: close }, h('span', { html: ICON.external }), 'View on BscScan'),
+    h('a', { role: 'menuitem', href: '#/settings', onclick: close }, h('span', { html: ICON.gear }), 'Settings'),
+    h('button', { role: 'menuitem', type: 'button', class: 'danger', onclick: () => { disconnect(); close(); toast('Disconnected'); } }, 'Disconnect'));
+  const btn = h('button', { class: 'pill-btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: (e) => { e.stopPropagation(); menu.hidden ? open() : close(); } },
+    h('span', { class: 'live-dot', 'aria-hidden': 'true' }), `${a.slice(0, 6)}...${a.slice(-4)}`, h('span', { class: 'chev', html: ICON.chevron }));
+  function open() { menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); setTimeout(() => addEventListener('click', close, { once: true })); }
+  function close() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  return h('span', { class: 'pill-wrap' }, btn, menu);
+}
+
 function walletChip() {
   if (!session.address) return h('a', { class: 'wallet-chip', href: '#/connect' }, h('span', { class: 'dot' }), 'Connect');
   const onBnb = session.chainId === 56;
@@ -59,7 +78,8 @@ function shell() {
           h('a', { class: 'small muted', href: '#/help' }, 'Help'))),
       h('div', {},
         h('header', { class: 'topbar' },
-          h('a', { class: 'brand logo-only', href: '#/', 'aria-label': 'Spoofless home', html: LOGO })),
+          h('a', { class: 'brand logo-only', href: '#/', 'aria-label': 'Spoofless home', html: LOGO }),
+          h('span', { class: 'top-wallet', 'data-chip': '' }, topWallet())),
         main)),
     h('nav', { class: 'tabbar', 'aria-label': 'Main' }, navLinks('')),
   );
@@ -79,8 +99,9 @@ async function render() {
   window.scrollTo({ top: 0 });
 }
 
+addEventListener('scroll', () => { const t = document.querySelector('.topbar'); if (t) t.classList.toggle('scrolled', scrollY > 6); }, { passive: true });
 window.addEventListener('hashchange', () => { render(); if (!window.__meter || Date.now() - window.__meter.at > 25000) refreshMeter(); });
-onWallet(() => { const c = document.getElementById('chip'); if (c) c.replaceChildren(walletChip()); });
+onWallet(() => { const c = document.getElementById('chip'); if (c) c.replaceChildren(walletChip()); document.querySelectorAll('[data-chip]').forEach((n) => n.replaceChildren(topWallet())); });
 
 // Quietly reconnect a wallet the person used before (no popup if not allowed).
 (async () => {

@@ -354,3 +354,46 @@ a.item:hover { box-shadow: var(--lift-2); transform: translateY(-1px); }
 .footer { background: radial-gradient(600px 240px at 100% 0%, rgba(240, 185, 11, .08), transparent 70%), var(--ink); }
 
 .from-row .wallet-chip, .side-foot .wallet-chip { text-decoration: none; }
+
+/* Top bar like David's Uproar site: logo left, wallet pill right */
+.topbar { display: flex; justify-content: space-between; align-items: center; padding-left: 20px; padding-right: 16px; }
+.topbar .brand.logo-only .logo-mark { width: 38px; height: 38px; }
+.pill-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 22px; border: 0; background: #fff; color: var(--ink);
+  font: 600 15px var(--sans); text-decoration: none; cursor: pointer; box-shadow: 0 0 0 1px rgba(18, 18, 16, .05), 0 6px 18px -8px rgba(18, 18, 16, .28); transition: transform .12s var(--e), box-shadow .2s; }
+.pill-btn:hover { box-shadow: 0 0 0 1px rgba(18, 18, 16, .07), 0 10px 22px -10px rgba(18, 18, 16, .35); }
+.pill-btn:active { transform: scale(.97); }
+.pill-btn .dot { width: 8px; height: 8px; }
+a.pill-btn[href="#/connect"] { color: var(--ink); }
+.pill-btn.warn { color: var(--red); }
+@media (min-width: 1024px) {
+  .topbar { display: flex; justify-content: flex-end; background: transparent; padding-top: 18px; }
+  .topbar::after { display: none; }
+  .topbar .brand { display: none; }
+  .side-foot #chip { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .pill-btn:active { transform: none; } }
+
+/* Top bar, better than a copy: clear at rest, frosted with a soft shadow once you scroll */
+.topbar { background: transparent; backdrop-filter: none; transition: background .25s, box-shadow .25s, backdrop-filter .25s; }
+.topbar::after { opacity: 0; transition: opacity .25s; }
+.topbar.scrolled { background: rgba(239, 238, 233, .78); backdrop-filter: saturate(1.5) blur(14px); box-shadow: 0 10px 24px -20px rgba(18, 18, 16, .5); }
+.topbar.scrolled::after { opacity: 1; }
+.topbar .brand.logo-only { padding: 4px; margin-left: -4px; border-radius: 12px; transition: transform .2s var(--e); }
+.topbar .brand.logo-only:hover { transform: rotate(-6deg); }
+.pill-btn span[html], .pill-btn > span:first-child svg { display: inline-flex; }
+.pill-btn > span { display: inline-flex; align-items: center; }
+.pill-btn .chev { color: var(--faint); margin-left: -2px; transition: transform .2s var(--e); }
+.pill-btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.pill-btn { font-family: var(--mono); font-size: 14px; } a.pill-btn[href="#/connect"] { font-family: var(--sans); font-size: 15px; }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 rgba(31, 138, 76, .45); animation: livepulse 2.4s ease-out infinite; }
+@keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(31, 138, 76, .45); } 70%, 100% { box-shadow: 0 0 0 7px rgba(31, 138, 76, 0); } }
+.pill-wrap { position: relative; display: inline-flex; }
+.pill-menu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 210px; padding: 6px; border-radius: 18px; background: #fff; z-index: 40;
+  box-shadow: 0 0 0 1px rgba(18, 18, 16, .05), 0 24px 48px -20px rgba(18, 18, 16, .4); animation: menuin .18s var(--e); transform-origin: top right; }
+.pill-menu[hidden] { display: none; }
+.pill-menu button, .pill-menu a { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 10px; border: 0; border-radius: 12px; background: none; text-align: left; text-decoration: none; color: var(--ink); font: 500 15px var(--sans); cursor: pointer; }
+.pill-menu button:hover, .pill-menu a:hover { background: var(--paper); }
+.pill-menu .danger { color: var(--red); }
+@keyframes menuin { from { opacity: 0; transform: scale(.96) translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .live-dot, .pill-menu { animation: none; } .topbar .brand.logo-only:hover { transform: none; } }
+.from-row[hidden] { display: none !important; }
