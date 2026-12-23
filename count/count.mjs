@@ -58,6 +58,28 @@ export function lookalike(a, b) {
   return a !== b && a.slice(2, 6) === b.slice(2, 6) && a.slice(-4) === b.slice(-4);
 }
 
+// How many leading and trailing hex characters two addresses share.
+export function sharedEnds(a, b) {
+  let p = 0, q = 0;
+  while (p < 40 && a[2 + p] === b[2 + p]) p++;
+  while (q < 40 && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
+  return [p, q];
+}
+
+// Self-attack: near-fakes our 4+4 rule would let through (3+ shared at each end, but not 4+4).
+function nearMisses(payee, payer, logs, start, W) {
+  const out = [];
+  for (const t of logs) {
+    if (t.block <= start || t.block > start + W) continue;
+    if (t.from !== payer && t.to !== payer) continue;
+    const other = t.from === payer ? t.to : t.from;
+    if (other === payee) continue;
+    const [p, q] = sharedEnds(other, payee);
+    if (p >= 3 && q >= 3) out.push({ other, p, q, caught: lookalike(other, payee) });
+  }
+  return out;
+}
+
 function kindOf(t, victim) {
   if (!REAL.has(t.token)) return 'fake_token';
   if (t.value === 0n) return 'zero_value';
@@ -165,6 +187,7 @@ async function main() {
   console.log(`public sample: ${sample.length} wallet-to-wallet payments`);
 
   const publicRows = [];
+  const near = [];
   const groups = [];
   for (const list of bySlot.values()) for (let i = 0; i < list.length; i += 40) groups.push(list.slice(i, i + 40));
   await pool(groups, CONC, async (g) => {
@@ -173,6 +196,7 @@ async function main() {
     const logs = await touching(g.map((c) => c.from), lo + 1, hi + W);
     for (const c of g) {
       const hits = fakesOf(c.to, c.from, logs, c.block, W, spb);
+      for (const n of nearMisses(c.to, c.from, logs, c.block, W)) near.push({ ...n, payment: c.tx });
       publicRows.push({
         payer: c.from, payee: c.to, token: c.token === USDT ? 'USDT' : 'USDC', amount: c.amount,
         block: c.block, tx: c.tx, fakes: hits.length,
@@ -294,6 +318,22 @@ async function main() {
       depositors_sent_fakes_of_hinkal_pct: pct(depHit.length, depRows.length),
       fakes_of_payees_sent_to_pool: fakesAtPool,
     },
+    self_attack: (() => {
+      const uniq = new Map();
+      for (const n of near) uniq.set(n.payment + n.other, n);
+      const all = [...uniq.values()];
+      const missed = all.filter((n) => !n.caught);
+      const ends = {};
+      for (const n of all.filter((x) => x.caught)) { const k = `${Math.min(n.p, 9)}+${Math.min(n.q, 9)}`; ends[k] = (ends[k] || 0) + 1; }
+      return {
+        rule: 'near-fake = shares at least 3 characters at each end with the payee; our rule needs 4 and 4',
+        near_fakes: all.length,
+        caught_by_rule: all.length - missed.length,
+        missed_by_rule: missed.length,
+        missed_examples: missed.slice(0, 10).map((n) => ({ payment_tx: n.payment, near_fake: n.other, shared_start: n.p, shared_end: n.q })),
+        shared_ends_of_caught_fakes: ends,
+      };
+    })(),
     rpc: stats,
   };
 

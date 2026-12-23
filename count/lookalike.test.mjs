@@ -6,3 +6,7 @@ assert.equal(lookalike(real, real), false);
 assert.equal(lookalike('0x55d3aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa7956', real), false);
 assert.equal(lookalike('0x55d4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa7955', real), false);
 console.log('lookalike tests passed');
+import { sharedEnds } from './count.mjs';
+assert.deepEqual(sharedEnds('0x55d3aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa7955', real), [4, 4]);
+assert.deepEqual(sharedEnds('0x55daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1955', real), [3, 3]);
+console.log('sharedEnds tests passed');
