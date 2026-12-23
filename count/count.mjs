@@ -10,20 +10,20 @@
 import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import {
-  rpc, getLogs, getLogsChunked, blockNumber, blockTime, isContract, pool, stats, RPCS,
+  rpc, getLogs, getLogsChunked, blockNumber, blockTime, contractSet, pool, stats, RPCS,
 } from './rpc.mjs';
 
 const ENV = (k, d) => (process.env[k] === undefined || process.env[k] === '' ? d : process.env[k]);
-const SAMPLE = Number(ENV('SAMPLE', 600));            // public payments to sample
+const SAMPLE = Number(ENV('SAMPLE', 400));            // public payments to sample
 const SLOTS = Number(ENV('SLOTS', 12));               // spread over the last hours
 const SLOT_BLOCKS = Number(ENV('SLOT_BLOCKS', 30));   // blocks read per slot
 const SPREAD_HOURS = Number(ENV('SPREAD_HOURS', 6));
 const MIN_USD = Number(ENV('MIN_USD', 10));
 const MAX_USD = Number(ENV('MAX_USD', 500));
 const WINDOW_MIN = Number(ENV('WINDOW_MIN', 20));     // paper: most attacks within 20 min
-const LOOKBACK_DAYS = Number(ENV('LOOKBACK_DAYS', 60));
+const LOOKBACK_DAYS = Number(ENV('LOOKBACK_DAYS', 30));
 const HINKAL_CHUNK = Number(ENV('HINKAL_CHUNK', 50000));
-const CONC = Number(ENV('CONCURRENCY', 4));
+const CONC = Number(ENV('CONCURRENCY', 3));
 const OUT = ENV('OUT_DIR', 'results');
 
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
@@ -137,7 +137,7 @@ async function main() {
     const logs = (await getLogs({ address: [USDT, USDC], topics: [TRANSFER] }, start, end)).map(parse).filter(Boolean);
     let picked = 0;
     for (const t of logs) {
-      if (picked >= perSlot * 3) break; // extra, some get dropped as contracts
+      if (picked >= perSlot * 2) break; // extra, some get dropped as contracts
       const amount = usd(t.value);
       if (amount < MIN_USD || amount > MAX_USD) continue;
       if (t.from === t.to || t.from.startsWith('0x000000') || t.to.startsWith('0x000000')) continue;
@@ -150,10 +150,8 @@ async function main() {
   }
 
   // Keep person-to-person payments: both sides are plain wallets, not contracts.
-  const flags = await pool(candidates, CONC * 2, async (c) => {
-    const [a, b] = await Promise.all([isContract(c.from), isContract(c.to)]);
-    return !a && !b;
-  });
+  const contracts = await contractSet(candidates.flatMap((c) => [c.from, c.to]));
+  const flags = candidates.map((c) => !contracts.has(c.from) && !contracts.has(c.to));
   const bySlot = new Map();
   for (let i = 0; i < candidates.length; i++) {
     if (!flags[i]) continue;
@@ -182,6 +180,17 @@ async function main() {
       });
     }
   });
+
+  // Save Part A now, so a data outage in Part B can't lose it.
+  {
+    const hitA = publicRows.filter((r) => r.fakes > 0);
+    writeFileSync(`${OUT}/public_payments.csv`, csv(publicRows));
+    writeFileSync(`${OUT}/public_partial.json`, JSON.stringify({
+      payments: publicRows.length, payee_faked: hitA.length, payee_faked_pct: pct(hitA.length, publicRows.length),
+      median_seconds_to_first_fake: median(hitA.map((r) => r.first_fake_sec)), window_minutes: WINDOW_MIN, seconds_per_block: spb,
+    }, null, 2) + '\n');
+    console.log(`public: ${hitA.length} of ${publicRows.length} payments had the payee faked within ${WINDOW_MIN} min`);
+  }
 
   // ---------------- Part B: payments through Hinkal ----------------
   const fromBlock = Math.max(1, head - Math.floor((LOOKBACK_DAYS * 86400) / spb));

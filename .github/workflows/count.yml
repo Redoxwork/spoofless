@@ -5,10 +5,10 @@ on:
     inputs:
       sample:
         description: Public payments to sample
-        default: '600'
+        default: '400'
       lookback_days:
         description: Days of Hinkal pool history to read
-        default: '60'
+        default: '30'
   schedule:
     - cron: '17 6 * * *'
 
@@ -26,8 +26,8 @@ jobs:
           node-version: '22'
       - name: Count fake addresses after real payments
         env:
-          SAMPLE: ${{ inputs.sample || '600' }}
-          LOOKBACK_DAYS: ${{ inputs.lookback_days || '60' }}
+          SAMPLE: ${{ inputs.sample || '400' }}
+          LOOKBACK_DAYS: ${{ inputs.lookback_days || '30' }}
           BSC_RPCS: ${{ secrets.BSC_RPCS }}
         run: node count/count.mjs
       - uses: actions/upload-artifact@v4

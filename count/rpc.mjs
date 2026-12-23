@@ -5,7 +5,6 @@ const DEFAULT_RPCS = [
   'https://bsc-rpc.publicnode.com',
   'https://bsc.drpc.org',
   'https://1rpc.io/bnb',
-  'https://binance.llamarpc.com',
   'https://bsc-mainnet.public.blastapi.io',
   'https://bsc.meowrpc.com',
 ];
@@ -35,7 +34,7 @@ async function post(url, body) {
   return res.json();
 }
 
-const QUOTA = /usage limit|upgrade|credits|quota|plan|api key|unauthori[sz]ed|forbidden|HTTP 40[13]/i;
+const QUOTA = /usage limit|upgrade|credits|quota|plan|api key|unauthori[sz]ed|forbidden|HTTP 40[13]|ENOTFOUND|ECONNREFUSED|certificate/i;
 
 function nextUrl() {
   const live = RPCS.filter((u) => !dead.has(u));
@@ -52,14 +51,15 @@ async function once(url, method, params) {
 }
 
 function markIfDead(url, e) {
-  if (QUOTA.test(String(e.message)) && !dead.has(url)) {
+  const msg = String(e.message) + ' ' + String(e.cause?.code || e.cause?.message || '');
+  if (QUOTA.test(msg) && !dead.has(url)) {
     dead.add(url);
     stats.dead.push(url);
-    console.log(`dropping ${url}: ${String(e.message).slice(0, 120)}`);
+    console.log(`dropping ${url}: ${msg.slice(0, 120)}`);
   }
 }
 
-export async function rpc(method, params, { tries = 10 } = {}) {
+export async function rpc(method, params, { tries = 16 } = {}) {
   let lastErr;
   for (let i = 0; i < tries; i++) {
     const url = nextUrl();
@@ -126,6 +126,35 @@ export async function blockTime(n) {
 export async function isContract(addr) {
   const code = await rpc('eth_getCode', [addr, 'latest']);
   return code && code !== '0x';
+}
+
+// Which of these addresses are contracts? One batched request per 50
+// addresses where the endpoint allows it, one by one where it doesn't.
+export async function contractSet(addrs) {
+  const out = new Set();
+  const todo = [...new Set(addrs)];
+  for (let i = 0; i < todo.length; i += 50) {
+    const chunk = todo.slice(i, i + 50);
+    let done = false;
+    for (let attempt = 0; attempt < 6 && !done; attempt++) {
+      const url = nextUrl();
+      try {
+        stats.calls++;
+        const res = await post(url, chunk.map((a, k) => ({ jsonrpc: '2.0', id: k, method: 'eth_getCode', params: [a, 'latest'] })));
+        if (!Array.isArray(res) || res.length !== chunk.length || res.some((r) => r.error)) throw new Error('batch not supported');
+        for (const r of res) if (r.result && r.result !== '0x') out.add(chunk[r.id]);
+        done = true;
+      } catch (e) {
+        markIfDead(url, e);
+        stats.retries++;
+        await sleep(500 * (attempt + 1));
+      }
+    }
+    if (!done) {
+      await pool(chunk, 2, async (a) => { if (await isContract(a)) out.add(a); });
+    }
+  }
+  return out;
 }
 
 // Run async jobs with a small concurrency limit.
