@@ -1,0 +1,221 @@
+{
+ "run_started": "2026-12-23T12:53:30.060Z",
+ "run_finished": "2026-12-23T12:54:59.942Z",
+ "head_block": 141028105,
+ "seconds_per_block": 0.45,
+ "window_minutes": 20,
+ "lookalike_rule": "same first 4 and last 4 hex characters, different address",
+ "public": {
+  "payments": 352,
+  "amount_range_usd": [
+   10,
+   500
+  ],
+  "payee_faked": 102,
+  "payee_faked_pct": 29,
+  "median_seconds_to_first_fake": 137,
+  "quartile_seconds_to_first_fake": [
+   48,
+   263
+  ],
+  "median_amount_usd": 52.4,
+  "first_fake_kinds": {
+   "fake_token": 61,
+   "zero_value": 20,
+   "tiny": 21
+  },
+  "examples": [
+   {
+    "fakes": 11,
+    "all_fakes": "0x1ba9240734f4feb8f0c37635310918933982497c|81|fake_token 0x1ba9240734f4feb8f0c37635310918933982497c|82|zero_value 0x1ba990e3f0ec01b22de7200696fe02a19656497c|116|tiny 0x1ba9240734f4feb8f0c37635310918933982497c|149|fake_token 0x1ba9723e285727d810baffd6654453d77e7d497c|493|fake_token 0x1ba9240734f4feb8f0c37635310918933982497c|511|fake_token 0x1ba990e3f0ec01b22de7200696fe02a19656497c|730|tiny 0x1ba9723e285727d810baffd6654453d77e7d497c|972|zero_value 0x1ba9723e285727d810baffd6654453d77e7d497c|1015|tiny 0x1ba9240734f4feb8f0c37635310918933982497c|1097|zero_value 0x1ba990e3f0ec01b22de7200696fe02a19656497c|1139|tiny",
+    "payer": "0x4daf0905ec5f220f95ed61ddd8bd2eb3ddb6fec4",
+    "payee": "0x1ba97f34f30e55619a5642ba49fc3d22657d497c",
+    "fake": "0x1ba9240734f4feb8f0c37635310918933982497c",
+    "amount": 139,
+    "token": "USDT",
+    "payment_tx": "0x7f5852d6ed76cbe374b65f3f4a073aed036349cd4d6db3184d26f3b7db73410f",
+    "first_fake_tx": "0x2f7a9ff35c1abf271b3d87472e4a7466862df674c0d7ad9e635cacf579e0b13b",
+    "kind": "fake_token",
+    "seconds": 81
+   },
+   {
+    "fakes": 8,
+    "all_fakes": "0xed9a4d0205a9c97d833937ac93eac35e78c18771|22|zero_value 0xed9a4d0205a9c97d833937ac93eac35e78c18771|135|zero_value 0xed9a4d0205a9c97d833937ac93eac35e78c18771|617|zero_value 0xed9a3944ab119224846788c17542e7e3a0178771|650|fake_token 0xed9a3944ab119224846788c17542e7e3a0178771|664|fake_token 0xed9a3944ab119224846788c17542e7e3a0178771|902|fake_token 0xed9a4d0205a9c97d833937ac93eac35e78c18771|979|zero_value 0xed9a3944ab119224846788c17542e7e3a0178771|1109|fake_token",
+    "payer": "0x1d776a85f341fe3d0dde5c6e56bcee9540a1b185",
+    "payee": "0xed9ab5bc05a0152b9dc2f7902e8369af7bc18771",
+    "fake": "0xed9a4d0205a9c97d833937ac93eac35e78c18771",
+    "amount": 71.72,
+    "token": "USDT",
+    "payment_tx": "0xd83863c080df52568708efd1c414a0755275b6e4e042645f0bf68de13291dd71",
+    "first_fake_tx": "0x8b505e9a7f31abb7bc548b98ceee70e0fcd7ba4ac23d4617409c80f41d8ea1f4",
+    "kind": "zero_value",
+    "seconds": 22
+   },
+   {
+    "fakes": 5,
+    "all_fakes": "0xed9a4d0205a9c97d833937ac93eac35e78c18771|6|zero_value 0xed9a4d0205a9c97d833937ac93eac35e78c18771|735|zero_value 0xed9a3944ab119224846788c17542e7e3a0178771|817|fake_token 0xed9a3944ab119224846788c17542e7e3a0178771|914|fake_token 0xed9a3944ab119224846788c17542e7e3a0178771|925|fake_token",
+    "payer": "0x0b55de5460ed770ed5ef44298c4c40c5b8432c01",
+    "payee": "0xed9ab5bc05a0152b9dc2f7902e8369af7bc18771",
+    "fake": "0xed9a4d0205a9c97d833937ac93eac35e78c18771",
+    "amount": 15,
+    "token": "USDT",
+    "payment_tx": "0xf753f6af6f00a1d93a0e91804ffb7201e325e9aa079a2eb24eabc5cb061d4888",
+    "first_fake_tx": "0x2e69be7daa8ccb1ee3002d8ec85e42c9fab0449512ab4518a01a1f8202efb3f2",
+    "kind": "zero_value",
+    "seconds": 6
+   },
+   {
+    "fakes": 4,
+    "all_fakes": "0xed9a4d0205a9c97d833937ac93eac35e78c18771|23|zero_value 0xed9a4d0205a9c97d833937ac93eac35e78c18771|195|zero_value 0xed9a3944ab119224846788c17542e7e3a0178771|318|fake_token 0xed9abf1dee73bdc1a85dcebdf39c0d25d4c18771|1113|zero_value",
+    "payer": "0xca7ab584ab3904345e6b665a4fea2f626aaf8b43",
+    "payee": "0xed9ab5bc05a0152b9dc2f7902e8369af7bc18771",
+    "fake": "0xed9a4d0205a9c97d833937ac93eac35e78c18771",
+    "amount": 10,
+    "token": "USDT",
+    "payment_tx": "0xaff0da4b3924f574c3a4836ab3e66203b1c451ae5112ebece33ac906304cc843",
+    "first_fake_tx": "0xa093dad31fd356c37f566b4b87a149f6c5dd231c4230ff2dd186220fbea58631",
+    "kind": "zero_value",
+    "seconds": 23
+   },
+   {
+    "fakes": 4,
+    "all_fakes": "0x6e38185fb4ce7c04b2e6d1f24d28ef719dcf2084|27|tiny 0x6e38c0575c60413564c759ea5fd3989913912084|203|tiny 0x6e38de5cadd33042537e3e2144ea14c323df2084|212|fake_token 0x6e38c0575c60413564c759ea5fd3989913912084|841|tiny",
+    "payer": "0x21b6a7d75eb5afd50a52460fdb74c8febf669e78",
+    "payee": "0x6e38e3ea2b55d31862f8719e04b6c799b1ff2084",
+    "fake": "0x6e38185fb4ce7c04b2e6d1f24d28ef719dcf2084",
+    "amount": 100,
+    "token": "USDT",
+    "payment_tx": "0xd7b18ff97c1b893b3a8b2a0d664251cf5c36533340c277f8456872bc9cda3821",
+    "first_fake_tx": "0x7181b94fcba0f6c04f5c6cfb626a8750c62c7b9a56fad2d601a15cd1448d3b67",
+    "kind": "tiny",
+    "seconds": 27
+   },
+   {
+    "fakes": 4,
+    "all_fakes": "0x929cdf770383e60661237238624d7ecc919a9721|81|fake_token 0x929cdf770383e60661237238624d7ecc919a9721|358|tiny 0x929cdf770383e60661237238624d7ecc919a9721|937|fake_token 0x929cdf770383e60661237238624d7ecc919a9721|1079|tiny",
+    "payer": "0x2676624e259bfe2d29bfb28eff0ae092669eb338",
+    "payee": "0x929ccec7cb96f47163690e4bc43571479b879721",
+    "fake": "0x929cdf770383e60661237238624d7ecc919a9721",
+    "amount": 397.55,
+    "token": "USDC",
+    "payment_tx": "0x3fccb3e97e35d06e7a858e2ad3ff11d059de04e498a66c64a2e70aa52009a0a3",
+    "first_fake_tx": "0xf3e9e76286889c9d59db922b8a19a201377c044137a9e079105f3b8c2b2605f1",
+    "kind": "fake_token",
+    "seconds": 81
+   },
+   {
+    "fakes": 4,
+    "all_fakes": "0xc3b9e6992ca5b93bbd6f048073b6a28eebddd3dc|95|fake_token 0xc3b9e6992ca5b93bbd6f048073b6a28eebddd3dc|136|fake_token 0xc3b9e6992ca5b93bbd6f048073b6a28eebddd3dc|288|fake_token 0xc3b9e6992ca5b93bbd6f048073b6a28eebddd3dc|1175|fake_token",
+    "payer": "0xfa8705e0432a1c2d9d04299898693c140f9ac506",
+    "payee": "0xc3b902838ba6300cd94e1cc850daa9647e9ad3dc",
+    "fake": "0xc3b9e6992ca5b93bbd6f048073b6a28eebddd3dc",
+    "amount": 118.26,
+    "token": "USDT",
+    "payment_tx": "0xea5e2485b379f3371cab9dd8fd8e5c7f292c51092973533f9a9287dafd60f281",
+    "first_fake_tx": "0x50b5bd59e1c0886fc128dfb2893d16efae1eed9af2aefe63e0c1f4fc5311cc98",
+    "kind": "fake_token",
+    "seconds": 95
+   },
+   {
+    "fakes": 4,
+    "all_fakes": "0xb8602d05999f102ae639b005633d1a6a3b1e5d88|133|fake_token 0xb8602d05999f102ae639b005633d1a6a3b1e5d88|145|zero_value 0xb860122522ed7e7214b659996a4d254b46f35d88|233|fake_token 0xb8602d05999f102ae639b005633d1a6a3b1e5d88|255|fake_token",
+    "payer": "0xa913b4e1f33cfd88b60401be652afa321f06c958",
+    "payee": "0xb860047809f5f69cc79ed762124a1cf386d35d88",
+    "fake": "0xb8602d05999f102ae639b005633d1a6a3b1e5d88",
+    "amount": 120,
+    "token": "USDT",
+    "payment_tx": "0xd0ef1912ed312c59d1ffb5d0e162393b6fd5fb294c4cf388233fc2702cf4a2c1",
+    "first_fake_tx": "0xf47be135f083779baa2606eab8b1fdd6a17b80d92b5a16bc084096e72d0fdc57",
+    "kind": "fake_token",
+    "seconds": 133
+   },
+   {
+    "fakes": 4,
+    "all_fakes": "0x1289c9b2335bf9230c6d83258fafce8aa91a0a23|197|fake_token 0x12891c40ae9ae01aedf12e38dfa8d580501e0a23|203|tiny 0x1289e3bac8f7b99e1b5c345377e3159cdb090a23|295|fake_token 0x1289c9b2335bf9230c6d83258fafce8aa91a0a23|411|fake_token",
+    "payer": "0x38a16cf17092c53db5eedeeea49079c068ef5b3f",
+    "payee": "0x128996558290b01cec24174ce630f52a95c90a23",
+    "fake": "0x1289c9b2335bf9230c6d83258fafce8aa91a0a23",
+    "amount": 301,
+    "token": "USDT",
+    "payment_tx": "0x3874290dda8e367e9e6e39576640ee80aba0ab83231b8e87bf07983e8ad67078",
+    "first_fake_tx": "0x0cb649e35aa51df18ac6d124850b21ab43d011c4c6ee809a3e9b4d8ac95052e2",
+    "kind": "fake_token",
+    "seconds": 197
+   },
+   {
+    "fakes": 4,
+    "all_fakes": "0x498cfc2c140bed487629696be2238afe74abf6dd|83|fake_token 0x498c74069208be8f1f2f43bb8abe9c20dc9ef6dd|118|tiny 0x498cfc2c140bed487629696be2238afe74abf6dd|361|fake_token 0x498c74069208be8f1f2f43bb8abe9c20dc9ef6dd|488|tiny",
+    "payer": "0xfa823c6c9a4b77f31fd70e416269902d76d5182b",
+    "payee": "0x498cd03107cd6671e6cae1c6dd4498d23485f6dd",
+    "fake": "0x498cfc2c140bed487629696be2238afe74abf6dd",
+    "amount": 500,
+    "token": "USDT",
+    "payment_tx": "0x1e0a98c308877b990948859937a22586e24f899b9fcc55ec63b8b9b7de2b42dd",
+    "first_fake_tx": "0x2f7a9ff35c1abf271b3d87472e4a7466862df674c0d7ad9e635cacf579e0b13b",
+    "kind": "fake_token",
+    "seconds": 83
+   },
+   {
+    "fakes": 4,
+    "all_fakes": "0x5c90482c8ca5024ff2b20e42390aaf3ea7d5a1bb|117|tiny 0x5c901a640302b9eec9ef66771e2a5d3f7831a1bb|150|fake_token 0x5c90cb1fa29eb7ce35be5225b41d4f1b991ba1bb|167|fake_token 0x5c901a640302b9eec9ef66771e2a5d3f7831a1bb|202|fake_token",
+    "payer": "0x61f74aa737f52ff3559c3af83710cafeeb0d5533",
+    "payee": "0x5c90d45c99baf1414accd12be41d74d9171ba1bb",
+    "fake": "0x5c90482c8ca5024ff2b20e42390aaf3ea7d5a1bb",
+    "amount": 97.95,
+    "token": "USDT",
+    "payment_tx": "0x57f19df4151cd94c82e042a2a65a842613ff1dea5e74f786b34d15a7af06bede",
+    "first_fake_tx": "0x3e55a23b959dd16acb112177878cf50695c20655972fa43b433523faa77174c2",
+    "kind": "tiny",
+    "seconds": 117
+   },
+   {
+    "fakes": 3,
+    "all_fakes": "0xde20654da904c51e0a8e9911e2eda01c01ec05b0|120|fake_token 0xde20654da904c51e0a8e9911e2eda01c01ec05b0|210|fake_token 0xde20b69ed1efa867aee0c074b4d8e742cc4505b0|215|tiny",
+    "payer": "0x90744f4499941f30927c771ddf9976252d6f685d",
+    "payee": "0xde205c579a9ad41e7fbd17f9e189a55af21905b0",
+    "fake": "0xde20654da904c51e0a8e9911e2eda01c01ec05b0",
+    "amount": 220,
+    "token": "USDT",
+    "payment_tx": "0x6f657e0b1221c30873b1a2dd110a9b92a10aed7e9d6448d937adf60c0c9f89e2",
+    "first_fake_tx": "0xeecab9dc10ef95834cb36bd73dc31679af36ee31ab74b912d1719127872bcc71",
+    "kind": "fake_token",
+    "seconds": 120
+   }
+  ]
+ },
+ "hinkal": {
+  "pool": "0x7cb60446d7635c68edf1c568cac74a1f98c1cfa4",
+  "lookback_days": 60,
+  "deposits": 155,
+  "withdrawals": 163,
+  "payouts_matched_to_a_deposit": 72,
+  "payouts_with_one_matching_deposit": 57,
+  "median_amount_usd": 31.4044635,
+  "median_minutes_deposit_to_payout": 2,
+  "payee_faked_in_payer_history": 1,
+  "faked_examples": [
+   {
+    "also_paid_in_public": true,
+    "after_payout_sec": 365,
+    "after_deposit_sec": 748,
+    "payer": "0x834faefbd41171b4459a98fc11d5f03bc9614bb6",
+    "payee": "0x7e9f32af6bb980e23744a5bc06ecb32aeeede822",
+    "deposit_tx": "0x9a994a9f9fa14ee88735e6ae54d2b3491a75a700a7364ddbc3a7c8e46df11756",
+    "payout_tx": "0xfd062def25d3226ae1c75bc2876f5a98270e82272eb35e0807e6ecab61133cd4",
+    "first_fake_tx": "0x7b670331b3bf064922b4ed63a60ae38a2ea2449a40180722ef91c0b57778f86e",
+    "matching_deposits": 3,
+    "minutes_between": 6
+   }
+  ],
+  "payee_faked_pct": 1.4,
+  "depositors_sent_fakes_of_hinkal": 1,
+  "depositors_sent_fakes_of_hinkal_pct": 0.6,
+  "fakes_of_payees_sent_to_pool": 0
+ },
+ "rpc": {
+  "calls": 1567,
+  "retries": 76,
+  "splits": 38,
+  "dead": []
+ }
+}

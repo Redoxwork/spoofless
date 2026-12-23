@@ -1,0 +1,166 @@
+// Read-only BNB Chain access from the browser: balances, history, fakes, network load.
+// Uses public RPC endpoints (override at build time with VITE_BSC_RPCS). No keys here.
+import { ethers } from 'ethers';
+
+const ENV = (import.meta.env && import.meta.env.VITE_BSC_RPCS) || '';
+export const RPCS = (ENV ? ENV.split(',') : [
+  'https://bsc-rpc.publicnode.com',
+  'https://bsc.drpc.org',
+  'https://bsc-dataseed.bnbchain.org',
+]).map((s) => s.trim()).filter(Boolean);
+
+export const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+export const USDT = '0x55d398326f99059ff775485246999027b3197955';
+export const USDC = '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d';
+export const REAL = new Set([USDT, USDC]);
+export const HINKAL_POOL = '0x7cb60446d7635c68edf1c568cac74a1f98c1cfa4';
+const ONE = 10n ** 18n;
+
+let cur = 0, id = 1;
+const dead = new Set();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function call(method, params, tries = 6) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    const live = RPCS.filter((u) => !dead.has(u));
+    if (!live.length) { dead.clear(); }
+    const url = (live.length ? live : RPCS)[cur++ % (live.length || RPCS.length)];
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: id++, method, params }), signal: AbortSignal.timeout(20000) });
+      if (res.status === 429) { await sleep(1200); throw new Error('busy'); }
+      if (!res.ok) { if (res.status === 403) dead.add(url); throw new Error(`HTTP ${res.status}`); }
+      const out = await res.json();
+      if (out.error) throw new Error(out.error.message || 'rpc error');
+      return out.result;
+    } catch (e) { last = e; if (method === 'eth_getLogs' && /range|limit|too many|exceed/i.test(e.message)) throw e; await sleep(250 * (i + 1)); }
+  }
+  throw last;
+}
+
+const hex = (n) => '0x' + BigInt(n).toString(16);
+export const pad = (a) => '0x' + a.slice(2).toLowerCase().padStart(64, '0');
+const unpad = (t) => '0x' + t.slice(26).toLowerCase();
+
+async function logs(filter, from, to, depth = 0) {
+  try { return await call('eth_getLogs', [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }]); }
+  catch (e) {
+    if (from >= to || depth > 14) throw e;
+    const mid = Math.floor((from + to) / 2);
+    return [...await logs(filter, from, mid, depth + 1), ...await logs(filter, mid + 1, to, depth + 1)];
+  }
+}
+
+export async function logsChunked(filter, from, to, chunk = 5000, onProgress) {
+  const out = [];
+  const total = to - from + 1;
+  for (let s = from; s <= to; s += chunk) {
+    const e = Math.min(to, s + chunk - 1);
+    out.push(...await logs(filter, s, e));
+    onProgress && onProgress(Math.min(1, (e - from + 1) / total));
+  }
+  return out;
+}
+
+export function parse(l) {
+  if (!l.topics || l.topics.length < 3 || l.topics[0] !== TRANSFER) return null;
+  let value = 0n;
+  try { value = l.data && l.data !== '0x' ? BigInt(l.data.slice(0, 66)) : 0n; } catch { value = 0n; }
+  return { token: l.address.toLowerCase(), from: unpad(l.topics[1]), to: unpad(l.topics[2]), value, block: Number(BigInt(l.blockNumber)), tx: l.transactionHash };
+}
+
+export const lookalike = (a, b) => a !== b && a.slice(2, 6) === b.slice(2, 6) && a.slice(-4) === b.slice(-4);
+export const usd = (v) => Number(v / 10n ** 12n) / 1e6;
+export function kindOf(t, victim) {
+  if (!REAL.has(t.token)) return 'fake token';
+  if (t.value === 0n) return 'zero value';
+  if (t.from !== victim && t.value < 10n * ONE) return 'tiny transfer';
+  return 'real transfer';
+}
+
+export async function head() { return Number(BigInt(await call('eth_blockNumber', []))); }
+let spbCache = null;
+export async function secondsPerBlock() {
+  if (spbCache) return spbCache;
+  const n = await head();
+  const [a, b] = await Promise.all([call('eth_getBlockByNumber', [hex(n), false]), call('eth_getBlockByNumber', [hex(n - 2000), false])]);
+  spbCache = (Number(BigInt(a.timestamp)) - Number(BigInt(b.timestamp))) / 2000 || 0.45;
+  return spbCache;
+}
+
+const ERC20 = new ethers.Interface(['function balanceOf(address) view returns (uint256)']);
+export async function tokenBalance(token, owner) {
+  const data = ERC20.encodeFunctionData('balanceOf', [owner]);
+  const r = await call('eth_call', [{ to: token, data }, 'latest']);
+  return BigInt(r);
+}
+export async function bnbBalance(owner) { return BigInt(await call('eth_getBalance', [owner, 'latest'])); }
+
+// ---- Network meter: how full recent blocks are, and the gas price ----
+export async function networkMeter() {
+  const n = await head();
+  const blocks = await Promise.all([0, 1, 2, 3, 4].map((k) => call('eth_getBlockByNumber', [hex(n - k), false])));
+  const fullness = blocks.reduce((s, b) => s + Number(BigInt(b.gasUsed)) / Number(BigInt(b.gasLimit)), 0) / blocks.length;
+  const gasPrice = Number(BigInt(await call('eth_gasPrice', []))) / 1e9;
+  const level = fullness > 0.8 ? 'crowded' : fullness > 0.5 ? 'busy' : 'calm';
+  return { block: n, fullness, gasPrice, level };
+}
+
+// ---- Is a pasted address a fake planted in this wallet's history? ----
+// Looks at the wallet's own recent payments (no blocklist), so it also
+// catches fakes that nobody has reported yet.
+export async function checkPasted(wallet, pasted, { hours = 72, onProgress } = {}) {
+  const w = wallet.toLowerCase(), x = pasted.toLowerCase();
+  const spb = await secondsPerBlock();
+  const to = await head();
+  const from = Math.max(1, to - Math.floor((hours * 3600) / spb));
+  const out = (await logsChunked({ address: [USDT, USDC], topics: [TRANSFER, pad(w)] }, from, to, 20000, onProgress)).map(parse).filter(Boolean);
+  const realPayees = new Map();
+  for (const t of out) if (t.value >= ONE && REAL.has(t.token) && !realPayees.has(t.to)) realPayees.set(t.to, t);
+  if (realPayees.has(x)) return { status: 'known', payment: realPayees.get(x) };
+  for (const [payee, pay] of realPayees) {
+    if (lookalike(x, payee)) {
+      const touches = (await logs({ topics: [TRANSFER, [pad(w), pad(x)], [pad(w), pad(x)]] }, pay.block, to)).map(parse).filter(Boolean);
+      const first = touches.find((t) => (t.from === x || t.to === x));
+      return { status: 'fake', real: payee, payment: pay, planted: first || null, plantedSec: first ? Math.round((first.block - pay.block) * spb) : null, kind: first ? kindOf(first, w) : null };
+    }
+  }
+  return { status: 'new', looked: realPayees.size, hours };
+}
+
+// ---- Scan any wallet: its recent payments and the fakes that followed ----
+export async function scanWallet(addr, { hours = 24, windowMin = 20, onProgress } = {}) {
+  const w = addr.toLowerCase();
+  const spb = await secondsPerBlock();
+  const to = await head();
+  const from = Math.max(1, to - Math.floor((hours * 3600) / spb));
+  const W = Math.ceil((windowMin * 60) / spb);
+  const [outgoing, incoming] = await Promise.all([
+    logsChunked({ topics: [TRANSFER, pad(w)] }, from, to, 20000, (p) => onProgress && onProgress(p / 2)),
+    logsChunked({ topics: [TRANSFER, null, pad(w)] }, from, to, 20000, (p) => onProgress && onProgress(0.5 + p / 2)),
+  ]);
+  const all = [...outgoing, ...incoming].map(parse).filter(Boolean);
+  const payments = all.filter((t) => t.from === w && REAL.has(t.token) && t.value >= ONE);
+  const seen = new Set();
+  const result = [];
+  for (const pay of payments) {
+    if (seen.has(pay.to)) continue; seen.add(pay.to);
+    const fakes = all.filter((t) => t.block > pay.block && t.block <= pay.block + W && (t.from === w || t.to === w))
+      .map((t) => ({ t, other: t.from === w ? t.to : t.from }))
+      .filter(({ other }) => lookalike(other, pay.to))
+      .map(({ t, other }) => ({ fake: other, tx: t.tx, sec: Math.round((t.block - pay.block) * spb), kind: kindOf(t, w) }));
+    result.push({ payee: pay.to, amount: usd(pay.value), token: pay.token === USDT ? 'USDT' : 'USDC', tx: pay.tx, block: pay.block, fakes });
+  }
+  result.sort((a, b) => b.fakes.length - a.fakes.length || b.block - a.block);
+  return { wallet: w, hours, payments: result, spb };
+}
+
+// ---- After a send: count fakes of the payee landing in the sender's history ----
+export async function fakesSince(wallet, payee, fromBlock) {
+  const w = wallet.toLowerCase(), p = payee.toLowerCase();
+  const to = await head();
+  const all = (await logsChunked({ topics: [TRANSFER, null, pad(w)] }, fromBlock, to, 20000))
+    .concat(await logsChunked({ topics: [TRANSFER, pad(w)] }, fromBlock, to, 20000))
+    .map(parse).filter(Boolean);
+  return { head: to, fakes: all.filter((t) => lookalike(t.from === w ? t.to : t.from, p)) };
+}

@@ -1,0 +1,38 @@
+// Everything personal stays in this browser (localStorage). No server, no analytics.
+const KEY = 'spoofless.v1';
+const blank = { contacts: [], activity: [], settings: { timing: 'normal', warnNew: true, checkHistory: true } };
+
+function load() {
+  try { return { ...blank, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return structuredClone(blank); }
+}
+let state = load();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode */ } };
+
+export const TIMING = {
+  quick: { label: 'Quick', min: 5, max: 30, hint: '5 to 30 min' },
+  normal: { label: 'Normal', min: 30, max: 180, hint: '30 to 180 min' },
+  quiet: { label: 'Quiet', min: 180, max: 720, hint: '3 to 12 hours' },
+};
+
+export const store = {
+  get settings() { return state.settings; },
+  setSetting(k, v) { state.settings[k] = v; save(); },
+  get contacts() { return state.contacts; },
+  addContact(name, address) {
+    const a = address.toLowerCase();
+    const existing = state.contacts.find((c) => c.address === a);
+    if (existing) { existing.name = name; } else state.contacts.push({ name, address: a, added: Date.now(), paid: 0 });
+    save();
+  },
+  removeContact(address) { state.contacts = state.contacts.filter((c) => c.address !== address.toLowerCase()); save(); },
+  contactFor(address) { return state.contacts.find((c) => c.address === String(address).toLowerCase()); },
+  get activity() { return state.activity; },
+  addActivity(item) { state.activity.unshift(item); save(); return item; },
+  updateActivity(id, patch) { const it = state.activity.find((x) => x.id === id); if (it) Object.assign(it, patch); save(); return it; },
+  findActivity(id) { return state.activity.find((x) => x.id === id); },
+  paidBefore(address) {
+    const a = String(address).toLowerCase();
+    return state.activity.some((x) => x.to === a && x.status !== 'failed') || !!state.contacts.find((c) => c.address === a && c.paid > 0);
+  },
+  markPaid(address) { const c = this.contactFor(address); if (c) { c.paid = (c.paid || 0) + 1; save(); } },
+};

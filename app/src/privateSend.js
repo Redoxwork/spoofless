@@ -4,11 +4,9 @@
 // payee comes from Hinkal later, so poisoning bots watching your wallet never
 // learn who you paid and have no address to fake.
 //
-// UI is not built yet (design to be agreed first). This module is the part the
-// UI will call.
+// The Hinkal SDK is large, so it loads only when someone starts a private send.
 
 import { ethers } from 'ethers';
-import { prepareEthersHinkal } from '@hinkal/common/providers/prepareEthersHinkal';
 
 export const BNB_CHAIN_ID = 56;
 export const TOKENS = {
@@ -42,6 +40,7 @@ export async function connectHinkal(signer) {
   const net = await signer.provider.getNetwork();
   if (Number(net.chainId) !== BNB_CHAIN_ID) throw new Error('Switch your wallet to BNB Chain first.');
   // Signs Hinkal's login message once to derive the private account keys.
+  const { prepareEthersHinkal } = await import('@hinkal/common/providers/prepareEthersHinkal');
   return prepareEthersHinkal(signer);
 }
 

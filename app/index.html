@@ -2,25 +2,30 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- Hinkal's proofs run as WebAssembly, which needs wasm-unsafe-eval. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src *; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self' blob:" />
-    <title>Spoofless</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Hinkal's proofs run as WebAssembly, which needs wasm-unsafe-eval. No analytics, no third-party scripts. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https: wss:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; worker-src 'self' blob:; base-uri 'self'; form-action 'none'" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Spoofless: pay on BNB without leaving a trail</title>
+    <meta name="description" content="Pay anyone on BNB Chain through Hinkal, so address-poisoning scammers never learn who you paid and have nothing to copy." />
+    <meta name="theme-color" content="#121210" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Spoofless: pay on BNB without leaving a trail" />
+    <meta property="og:description" content="29% of public BNB payments got a fake copy of the payee within 20 minutes. Spoofless pays through Hinkal, so there is nothing to copy." />
+    <meta property="og:image" content="./og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Spoofless" />
+    <meta name="twitter:description" content="Wallets warn you after a fake shows up. Spoofless stops the fake from being made." />
+    <meta name="twitter:image" content="./og.png" />
   </head>
   <body>
-    <!-- Working shell only. The real look comes after we agree a design. -->
-    <main id="app">
-      <h1>Spoofless</h1>
-      <p id="status">Connect a wallet on BNB Chain to start.</p>
-      <button id="connect">Connect wallet</button>
-      <form id="send" hidden>
-        <label>Who are you paying? <input id="to" autocomplete="off" spellcheck="false" placeholder="0x..." /></label>
-        <label>Amount (USDT) <input id="amount" inputmode="decimal" placeholder="10" /></label>
-        <p id="warn" role="alert"></p>
-        <button type="submit">Send privately</button>
-      </form>
-      <pre id="log"></pre>
-    </main>
+    <div id="app"><noscript><p style="padding:24px;font-family:system-ui">Spoofless needs JavaScript to talk to your wallet and to BNB Chain.</p></noscript></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

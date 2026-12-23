@@ -1,49 +1,102 @@
-import { ethers } from 'ethers';
-import { checkRecipient, connectHinkal, pickCompletionTime, sendPrivately, waitForPayout, BNB_CHAIN_ID } from './privateSend.js';
+import './styles.css';
+import { h, $, ICON, LOGO, toast } from './ui.js';
+import { session, onWallet, wallets, connect } from './wallet.js';
+import { networkMeter } from './chain.js';
+import * as V from './views.js';
 
-const $ = (id) => document.getElementById(id);
-const log = (line) => { $('log').textContent += `${new Date().toLocaleTimeString()}  ${line}\n`; };
-let hinkal;
+const TABS = [['pay', 'Pay', ICON.pay], ['scan', 'Scan', ICON.scan], ['activity', 'Activity', ICON.activity], ['proof', 'Proof', ICON.proof]];
+const ROUTES = {
+  '': V.home, pay: V.home, preview: V.preview, sent: V.sent, scan: V.scan, activity: V.activity, track: V.tracker,
+  proof: V.proof, settings: V.settings, help: V.help, connect: V.connectView, contacts: V.contacts,
+};
 
-async function ensureBnb(provider) {
-  const net = await provider.getNetwork();
-  if (Number(net.chainId) === BNB_CHAIN_ID) return;
-  await provider.send('wallet_switchEthereumChain', [{ chainId: '0x38' }]);
+function parseRoute() {
+  const [name = '', ...rest] = location.hash.replace(/^#\/?/, '').split('/');
+  return { name, args: rest.map(decodeURIComponent) };
+}
+const tabOf = (name) => ({ '': 'pay', pay: 'pay', preview: 'pay', sent: 'pay', track: 'activity', settings: '', help: '', connect: '', contacts: '' }[name] ?? name);
+
+function navLinks(cls) {
+  const { name } = parseRoute();
+  const cur = tabOf(name);
+  return TABS.map(([k, label, icon]) => h('a', { href: `#/${k}`, class: cls, 'aria-current': cur === k ? 'page' : false },
+    h('span', { class: 'pill', html: icon }), h('span', {}, label)));
 }
 
-$('connect').addEventListener('click', async () => {
-  try {
-    if (!window.ethereum) throw new Error('No wallet found. Open this page inside your wallet app\'s browser.');
-    const provider = new ethers.BrowserProvider(window.ethereum);
-    await provider.send('eth_requestAccounts', []);
-    await ensureBnb(provider);
-    const signer = await provider.getSigner();
-    $('status').textContent = 'Sign the Hinkal message in your wallet. It costs nothing.';
-    hinkal = await connectHinkal(signer);
-    $('status').textContent = `Connected: ${await signer.getAddress()}`;
-    $('connect').hidden = true;
-    $('send').hidden = false;
-  } catch (e) {
-    $('status').textContent = e.shortMessage || e.message;
-  }
-});
+let meter = null;
+function meterEl() {
+  if (!meter) return h('span', { class: 'meter', title: 'Reading BNB Chain...' }, h('span', { class: 'bars' }, h('i'), h('i'), h('i')), h('span', { class: 'm-word' }, 'BNB'));
+  const words = { calm: 'Calm', busy: 'Busy', crowded: 'Crowded' };
+  return h('span', { class: `meter ${meter.level}`, title: `Last 5 BNB blocks ${Math.round(meter.fullness * 100)}% full, gas ${meter.gasPrice.toFixed(2)} gwei. Read just now from a public BNB node.` },
+    h('span', { class: 'bars', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { class: 'm-word' }, h('span', { class: 'm-bnb' }, 'BNB '), words[meter.level]));
+}
+async function refreshMeter() {
+  try { meter = await networkMeter(); window.__meter = meter; $$meters(); dispatchEvent(new Event('spoofless:meter')); } catch { /* keep last */ }
+}
+function $$meters() { document.querySelectorAll('[data-meter]').forEach((n) => n.replaceChildren(meterEl())); }
 
-$('to').addEventListener('input', () => {
-  const v = $('to').value.trim();
-  $('warn').textContent = v && !checkRecipient(v).ok ? checkRecipient(v).reason : '';
-});
+function walletChip() {
+  if (!session.address) return h('a', { class: 'wallet-chip', href: '#/connect' }, h('span', { class: 'dot' }), 'Connect');
+  const onBnb = session.chainId === 56;
+  return h('a', { class: 'wallet-chip', href: '#/settings', title: onBnb ? 'Connected on BNB Chain' : 'Wrong network' },
+    h('span', { class: 'dot ' + (onBnb ? 'ok' : 'bad') }), h('span', { class: onBnb ? 'chip-net' : '' }, onBnb ? 'BNB' : 'Wrong network'), h('span', { class: 'muted chip-net' }, '|'),
+    `${session.address.slice(0, 6)} ... ${session.address.slice(-4)}`);
+}
 
-$('send').addEventListener('submit', async (ev) => {
-  ev.preventDefault();
-  try {
-    const completionTime = pickCompletionTime();
-    const res = await sendPrivately({
-      hinkal, recipient: $('to').value, amount: $('amount').value, completionTime,
-      onStatus: (s) => log(s.step === 'scheduled' ? `Deposit sent: ${s.depositTxHash}. Payout lands by ${new Date(s.completionTime * 1000).toLocaleTimeString()}.` : s.text || s.step),
-    });
-    await waitForPayout(hinkal, res.scheduleId, { onStatus: (s) => log(`Payout: ${s.status}${s.txHash ? ' ' + s.txHash : ''}`) });
-    log('Done. Your wallet history shows Hinkal, not who you paid.');
-  } catch (e) {
-    log(`Stopped: ${e.shortMessage || e.message}`);
+function shell() {
+  const app = $('#app');
+  const main = h('main', { id: 'main', tabindex: '-1' });
+  app.replaceChildren(
+    h('a', { class: 'skip', href: '#main' }, 'Skip to content'),
+    h('div', { class: 'app' },
+      h('aside', { class: 'side' },
+        h('a', { class: 'brand', href: '#/', html: LOGO + '<span>spoofless</span>' }),
+        h('nav', { 'aria-label': 'Main' }, navLinks('')),
+        h('div', { class: 'side-foot' },
+          h('span', { 'data-meter': '' }, meterEl()),
+          h('a', { class: 'small muted', href: '#/settings' }, 'Settings'),
+          h('a', { class: 'small muted', href: '#/help' }, 'Help'))),
+      h('div', {},
+        h('header', { class: 'topbar' },
+          h('a', { class: 'brand', href: '#/', html: LOGO + '<span>spoofless</span>' }),
+          h('div', { class: 'top-right' }, h('span', { 'data-meter': '' }, meterEl()), h('span', { id: 'chip' }, walletChip()),
+            h('a', { class: 'linkbtn', href: '#/settings', 'aria-label': 'Settings', html: ICON.gear }))),
+        main)),
+    h('nav', { class: 'tabbar', 'aria-label': 'Main' }, navLinks('')),
+  );
+  return main;
+}
+
+let cleanup = null;
+async function render() {
+  const { name, args } = parseRoute();
+  const view = ROUTES[name] || V.notFound;
+  const main = shell();
+  if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; }
+  const node = h('div', { class: 'view' });
+  main.append(node);
+  try { cleanup = (await view(node, ...args)) || null; } catch (e) { console.error(e); node.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Something went wrong'), h('p', { class: 'muted' }, String(e.message || e)))); }
+  if (location.hash && !/^#\/?$/.test(location.hash)) main.focus({ preventScroll: true });
+  window.scrollTo({ top: 0 });
+}
+
+window.addEventListener('hashchange', render);
+onWallet(() => { const c = document.getElementById('chip'); if (c) c.replaceChildren(walletChip()); });
+
+// Quietly reconnect a wallet the person used before (no popup if not allowed).
+(async () => {
+  const last = localStorage.getItem('spoofless.wallet');
+  if (last) {
+    await new Promise((r) => setTimeout(r, 300));
+    const w = wallets().find((x) => x.name === last);
+    if (w) {
+      try { const accts = await w.provider.request({ method: 'eth_accounts' }); if (accts && accts.length) await connect(w); } catch { /* stay disconnected */ }
+    }
   }
-});
+})();
+
+render();
+refreshMeter();
+setInterval(() => { if (!document.hidden) refreshMeter(); }, 30000);
+window.addEventListener('online', () => toast('Back online'));
+window.addEventListener('offline', () => toast('You are offline. Nothing can be sent until you are back.', 'bad'));
