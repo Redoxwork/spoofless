@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Hinkal's proofs run as WebAssembly, which needs wasm-unsafe-eval. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src *; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self' blob:" />
+    <title>Spoofless</title>
+  </head>
+  <body>
+    <!-- Working shell only. The real look comes after we agree a design. -->
+    <main id="app">
+      <h1>Spoofless</h1>
+      <p id="status">Connect a wallet on BNB Chain to start.</p>
+      <button id="connect">Connect wallet</button>
+      <form id="send" hidden>
+        <label>Who are you paying? <input id="to" autocomplete="off" spellcheck="false" placeholder="0x..." /></label>
+        <label>Amount (USDT) <input id="amount" inputmode="decimal" placeholder="10" /></label>
+        <p id="warn" role="alert"></p>
+        <button type="submit">Send privately</button>
+      </form>
+      <pre id="log"></pre>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
