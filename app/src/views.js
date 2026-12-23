@@ -38,7 +38,7 @@ function footer() {
       h('div', {}, h('p', { class: 'label' }, 'Product'), h('a', { href: '#/pay' }, 'Pay'), h('a', { href: '#/scan' }, 'Scan a wallet'), h('a', { href: '#/activity' }, 'Activity'), h('a', { href: '#/settings' }, 'Settings')),
       h('div', {}, h('p', { class: 'label' }, 'Proof'), h('a', { href: '#/proof' }, 'The count'), h('a', { href: '#/proof' }, 'Run it yourself'), h('a', { href: '#/help' }, 'What we can not hide')),
       h('div', {}, h('p', { class: 'label' }, 'More'), h('a', { href: '#/help' }, 'Help'), h('a', { href: 'https://hinkal-team.gitbook.io/hinkal', target: '_blank', rel: 'noopener' }, 'Hinkal docs'), h('a', { href: 'https://bscscan.com', target: '_blank', rel: 'noopener' }, 'BscScan'))),
-    h('p', { class: 'tiny', style: 'margin:0;color:#8f8b80' }, 'No accounts, no cookies, no analytics. Your contacts and activity stay in this browser. Open source under the MIT licence.'),
+    h('p', { class: 'tiny', style: 'margin:0;color:#8f8b80' }, 'No accounts, no cookies, no analytics. Your contacts and activity stay in this browser.'),
     h('div', { class: 'row tiny', style: 'color:#8f8b80' }, h('span', { 'data-meter': '' }), h('a', { href: '#top', onclick: (e) => { e.preventDefault(); scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }); } }, 'Back to top')));
 }
 

@@ -80,6 +80,11 @@ function nearMisses(payee, payer, logs, start, W) {
   return out;
 }
 
+// Wider rule: at least 3 shared characters at each end. Chance by luck is about 1 in 16.7 million.
+function looseCount(payee, payer, logs, start, W) {
+  return nearMisses(payee, payer, logs, start, W).length;
+}
+
 function kindOf(t, victim) {
   if (!REAL.has(t.token)) return 'fake_token';
   if (t.value === 0n) return 'zero_value';
@@ -199,7 +204,7 @@ async function main() {
       for (const n of nearMisses(c.to, c.from, logs, c.block, W)) near.push({ ...n, payment: c.tx });
       publicRows.push({
         payer: c.from, payee: c.to, token: c.token === USDT ? 'USDT' : 'USDC', amount: c.amount,
-        block: c.block, tx: c.tx, fakes: hits.length,
+        block: c.block, tx: c.tx, fakes: hits.length, fakes_wider_rule: looseCount(c.to, c.from, logs, c.block, W),
         first_fake_sec: hits[0]?.sec ?? null, first_fake_kind: hits[0]?.kind ?? null, first_fake_tx: hits[0]?.tx ?? null, first_fake: hits[0]?.fake ?? null, all_fakes: hits.map((h) => `${h.fake}|${h.sec}|${h.kind}`).join(' '),
         kinds: [...new Set(hits.map((h) => h.kind))].join('|'),
       });
@@ -251,7 +256,8 @@ async function main() {
     return {
       payer: d.from, payee: w.to, token: w.token === USDT ? 'USDT' : 'USDC', amount: usd(w.value),
       deposit_tx: d.tx, payout_tx: w.tx, minutes_between: Math.round(((w.block - d.block) * spb) / 60),
-      matching_deposits: n, fakes_of_payee: all.length, first_fake_tx: all[0]?.tx ?? null,
+      matching_deposits: n, fakes_of_payee: all.length,
+      fakes_wider_rule: looseCount(w.to, d.from, logs, d.block, W) + looseCount(w.to, d.from, logs, w.block, W), first_fake_tx: all[0]?.tx ?? null,
       also_paid_in_public: directPublic, first_fake_sec_after_payout: afterPayout[0]?.sec ?? null, first_fake_sec_after_deposit: afterDeposit[0]?.sec ?? null,
     };
   });
@@ -317,6 +323,15 @@ async function main() {
       depositors_sent_fakes_of_hinkal: depHit.length,
       depositors_sent_fakes_of_hinkal_pct: pct(depHit.length, depRows.length),
       fakes_of_payees_sent_to_pool: fakesAtPool,
+    },
+    wider_rule: {
+      rule: 'at least 3 shared characters at each end, different address',
+      public_payee_faked: publicRows.filter((r) => r.fakes_wider_rule > 0).length,
+      public_payments: publicRows.length,
+      hinkal_payee_faked: pairRows.filter((r) => r.fakes_wider_rule > 0).length,
+      hinkal_payee_faked_not_paid_in_public: pairRows.filter((r) => r.fakes_wider_rule > 0 && !r.also_paid_in_public).length,
+      hinkal_payouts: pairRows.length,
+      hinkal_payouts_not_paid_in_public: pairRows.filter((r) => !r.also_paid_in_public).length,
     },
     self_attack: (() => {
       const uniq = new Map();
