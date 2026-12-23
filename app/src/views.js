@@ -1,7 +1,7 @@
 import { ethers } from 'ethers';
 import { h, $, ICON, LOGO, addrChunks, scanLink, txUrl, addrUrl, shortHash, fmtUsd, mmss, timeOf, dateOf, toast, copy, countUp, reducedMotion } from './ui.js';
 import { store, TIMING } from './store.js';
-import { session, wallets, deepLinks, connect, switchToBnb, explain, disconnect } from './wallet.js';
+import { session, wallets, deepLinks, connect, switchToBnb, explain, disconnect, onWallet } from './wallet.js';
 import { checkPasted, scanWallet, fakesSince, tokenBalance, bnbBalance, networkMeter, head, USDT, lookalike } from './chain.js';
 import { checkRecipient, connectHinkal, pickCompletionTime, sendPrivately, waitForPayout, recoverStuck } from './privateSend.js';
 import proofData from './data/proof.json';
@@ -43,7 +43,7 @@ function footer() {
       h('div', {}, h('p', { class: 'label' }, 'Proof'), h('a', { href: '#/proof' }, 'The count'), h('a', { href: '#/proof' }, 'Run it yourself'), h('a', { href: '#/help' }, 'What we can not hide')),
       h('div', {}, h('p', { class: 'label' }, 'More'), h('a', { href: '#/help' }, 'Help'), h('a', { href: 'https://hinkal-team.gitbook.io/hinkal', target: '_blank', rel: 'noopener' }, 'Hinkal docs'), h('a', { href: 'https://bscscan.com', target: '_blank', rel: 'noopener' }, 'BscScan'))),
     h('p', { class: 'tiny', style: 'margin:0;color:#8f8b80' }, 'No accounts, no cookies, no analytics. Your contacts and activity stay in this browser.'),
-    h('div', { class: 'row tiny', style: 'color:#8f8b80' }, h('span', { 'data-meter': '' }), h('a', { href: '#top', onclick: (e) => { e.preventDefault(); scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }); } }, 'Back to top')));
+    h('div', { class: 'row tiny', style: 'color:#8f8b80;justify-content:flex-end' }, h('a', { href: '#top', onclick: (e) => { e.preventDefault(); scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }); } }, 'Back to top')));
 }
 
 const FAQ = [
@@ -60,11 +60,11 @@ function meterLine(m) {
   const tip = { calm: 'Fees are normal. Your deposit should confirm in seconds.', busy: 'Blocks are filling up. Your deposit may take a few extra seconds.', crowded: 'BNB Chain is crowded. Fees are higher and the deposit may be slow. Waiting a few minutes is fine.' };
   const bars = h('span', { class: 'bars', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
   if (!m) return h('div', { class: 'netbox loading', role: 'status' }, h('span', { class: 'meter' }, bars),
-    h('div', {}, h('b', {}, 'Network'), h('p', { class: 'tiny muted', style: 'margin:0' }, 'Checking how busy BNB Chain is...')));
+    h('div', {}, h('b', {}, 'BNB Chain'), h('p', { class: 'tiny muted', style: 'margin:0' }, 'Checking how busy the network is...')));
   return h('div', { class: `netbox ${m.level}`, role: 'status' },
     h('span', { class: `meter ${m.level}` }, bars),
     h('div', { style: 'flex:1;min-width:0' },
-      h('div', { class: 'row' }, h('b', {}, `Network: ${words[m.level]}`), h('span', { class: 'tiny', style: 'font-family:var(--mono)' }, `${m.gasPrice.toFixed(2)} gwei`)),
+      h('div', { class: 'row' }, h('b', {}, `BNB Chain: ${words[m.level]}`), h('span', { class: 'tiny', style: 'font-family:var(--mono)' }, `${m.gasPrice.toFixed(2)} gwei`)),
       h('p', { class: 'tiny muted', style: 'margin:2px 0 0' }, `${tip[m.level]} Last 5 blocks ${Math.round(m.fullness * 100)}% full, read from a public BNB node every 30 seconds.`)));
 }
 
@@ -86,7 +86,18 @@ export async function home(node) {
   const balEl = h('span', { class: 'tiny muted' }, session.address ? 'Reading balance...' : 'Connect a wallet to see your balance.');
   const sum = h('div', { class: 'kv small' });
   const go = h('button', { class: 'btn primary block', disabled: true }, 'Preview what people will see');
+  const netWrap = h('div', { 'data-meterline': '', hidden: true }, meterLine(window.__meter));
   const t = TIMING[store.settings.timing];
+  const fromRow = h('div', { class: 'from-row' });
+  const paintFrom = () => {
+    if (!session.address) { fromRow.replaceChildren(h('span', { class: 'label', style: 'margin:0' }, 'Pay from'), h('a', { class: 'btn ghost', href: '#/connect', style: 'min-height:40px;padding:0 16px' }, 'Connect a wallet')); return; }
+    const onBnb = session.chainId === 56;
+    fromRow.replaceChildren(h('span', { class: 'label', style: 'margin:0' }, 'Pay from'),
+      onBnb ? h('a', { class: 'wallet-chip', href: '#/settings', title: 'Wallet settings' }, h('span', { class: 'dot ok' }), `${session.name || 'Wallet'}  ${session.address.slice(0, 6)}...${session.address.slice(-4)}`)
+        : h('button', { class: 'wallet-chip', type: 'button', onclick: () => switchToBnb().catch((e) => toast(explain(e), 'bad')) }, h('span', { class: 'dot bad' }), 'Wrong network: switch to BNB'));
+  };
+  paintFrom();
+  const offWallet = onWallet(() => { paintFrom(); });
 
   const chips = h('div', { class: 'chips' },
     store.contacts.map((c) => h('button', { class: 'chip', type: 'button', 'aria-pressed': c.address === to.toLowerCase() ? 'true' : 'false', onclick: () => { input.value = c.address; onAddr(); } }, c.name)),
@@ -96,6 +107,7 @@ export async function home(node) {
     const a = parseFloat(amt.value);
     const ok = checkRecipient(input.value).ok && a > 0 && (!check || check.status !== 'fake');
     const over = balance !== null && a * (1 + FEE) > balance;
+    netWrap.hidden = !(checkRecipient(input.value).ok && a > 0);
     go.disabled = !ok || over;
     sum.replaceChildren(
       h('div', { class: 'row' }, h('span', {}, 'Arrives'), h('span', {}, `${t.hint}, at a random time`)),
@@ -158,9 +170,10 @@ export async function home(node) {
         h('h1', {}, 'Pay someone without ', h('span', { class: 'underline-gold' }, 'leaving a trail.')),
         h('p', { class: 'lede' }, 'Wallets warn you after a fake shows up. ', h('b', {}, 'Spoofless stops the fake from being made.')),
         h('div', { class: 'card stack' },
+          fromRow,
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'to' }, 'Pay to'), chips, input, h('span', { id: 'to-help', class: 'sr' }, 'Paste the full BNB Chain address of the person you are paying.'), addrView, status),
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'amt' }, 'Amount'), h('div', { class: 'amount' }, amt, h('span', { class: 'unit' }, 'USDT')), balEl),
-          sum, h('div', { 'data-meterline': '' }, meterLine(window.__meter)), go)),
+          sum, netWrap, go)),
       h('div', { class: 'stack' }, statCard(),
         h('section', { class: 'card' }, h('p', { class: 'label' }, 'How it works'),
           h('ol', { class: 'steps', style: 'margin-top:12px' },
@@ -171,7 +184,7 @@ export async function home(node) {
   if (to) onAddr(); else refresh();
   const onMeter = () => { const box = node.querySelector('[data-meterline]'); if (box) box.replaceChildren(meterLine(window.__meter)); };
   addEventListener('spoofless:meter', onMeter);
-  return () => { removeEventListener('spoofless:meter', onMeter); clearTimeout(timer); };
+  return () => { removeEventListener('spoofless:meter', onMeter); clearTimeout(timer); offWallet(); };
 }
 
 function fakeAlert(check, pasted, usereal, onOverride) {

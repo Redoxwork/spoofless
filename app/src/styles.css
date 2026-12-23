@@ -327,3 +327,30 @@ a.item:hover { box-shadow: var(--lift-2); transform: translateY(-1px); }
   .reveal > li, .reveal .steps > li { opacity: 1; transform: none; animation: none; }
   .success .tick circle, .success .tick path { stroke-dashoffset: 0; animation: none; }
 }
+
+/* Top bar holds only the logo (Dec 23, David). Wallet lives in Pay, Settings and the desktop sidebar. */
+.topbar { display: flex; justify-content: center; }
+.topbar .brand { display: inline-flex; }
+@media (min-width: 1024px) { .topbar { display: none; } .side .side-foot .wallet-chip { justify-content: flex-start; } }
+.from-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--edge); }
+.from-row .wallet-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Logo mark only at the top, and every divider fades at its ends (Dec 23, David) */
+.topbar .brand.logo-only .logo-mark { width: 36px; height: 36px; }
+:root { --fade-line: linear-gradient(90deg, transparent, rgba(18, 18, 16, .12) 18%, rgba(18, 18, 16, .12) 82%, transparent); }
+.rows > .row, details.faq, .from-row, .kv > .row + .row { border: 0 !important; background-image: var(--fade-line); background-repeat: no-repeat; background-size: 100% 1px; }
+.rows > .row, details.faq, .kv > .row + .row { background-position: top; }
+.from-row { background-position: bottom; }
+.card hr, .dark hr { border: 0 !important; height: 1px; background: linear-gradient(90deg, transparent, rgba(244, 236, 214, .22) 20%, rgba(244, 236, 214, .22) 80%, transparent); }
+.btn.ghost { border: 0; box-shadow: inset 0 0 0 1.5px rgba(18, 18, 16, .55); }
+.chip, .wallet-chip { border-color: transparent; box-shadow: inset 0 0 0 1px var(--edge-2), 0 1px 2px rgba(18, 18, 16, .04); }
+.chip[aria-pressed="true"] { box-shadow: 0 6px 14px -8px rgba(18, 18, 16, .6); }
+.input, .amount { border-color: transparent !important; box-shadow: inset 0 0 0 1px var(--edge-2), inset 0 1px 2px rgba(18, 18, 16, .04); }
+.input:focus { box-shadow: inset 0 0 0 1.5px var(--gold), 0 0 0 4px rgba(240, 185, 11, .18); }
+.input.bad { box-shadow: inset 0 0 0 1.5px var(--red), 0 0 0 4px rgba(214, 48, 36, .12); }
+.sendsteps .b { border-color: rgba(18, 18, 16, .18); }
+.steps li::before { background: linear-gradient(180deg, var(--line), transparent) ; }
+.steps li.done::before { background: linear-gradient(180deg, var(--gold), rgba(240, 185, 11, .25)); }
+.footer { background: radial-gradient(600px 240px at 100% 0%, rgba(240, 185, 11, .08), transparent 70%), var(--ink); }
+
+.from-row .wallet-chip, .side-foot .wallet-chip { text-decoration: none; }

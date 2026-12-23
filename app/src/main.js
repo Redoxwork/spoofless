@@ -31,6 +31,7 @@ function meterEl() {
     h('span', { class: 'bars', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { class: 'm-word' }, h('span', { class: 'm-bnb' }, 'BNB '), words[meter.level]));
 }
 async function refreshMeter() {
+  if (!['', 'pay', 'preview'].includes(parseRoute().name)) return;
   try { meter = await networkMeter(); meter.at = Date.now(); window.__meter = meter; $$meters(); dispatchEvent(new Event('spoofless:meter')); } catch { /* keep last */ }
 }
 function $$meters() { document.querySelectorAll('[data-meter]').forEach((n) => n.replaceChildren(meterEl())); }
@@ -53,15 +54,12 @@ function shell() {
         h('a', { class: 'brand', href: '#/', html: LOGO + '<span>spoofless</span>' }),
         h('nav', { 'aria-label': 'Main' }, navLinks('')),
         h('div', { class: 'side-foot' },
-          h('span', { 'data-meter': '' }, meterEl()),
+          h('span', { id: 'chip' }, walletChip()),
           h('a', { class: 'small muted', href: '#/settings' }, 'Settings'),
           h('a', { class: 'small muted', href: '#/help' }, 'Help'))),
       h('div', {},
         h('header', { class: 'topbar' },
-          h('div', { class: 'top-left' }, h('span', { 'data-meter': '' }, meterEl())),
-          h('a', { class: 'brand', href: '#/', html: LOGO + '<span>spoofless</span>' }),
-          h('div', { class: 'top-right' }, h('span', { id: 'chip' }, walletChip()),
-            h('a', { class: 'linkbtn gear', href: '#/settings', 'aria-label': 'Settings', html: ICON.gear }))),
+          h('a', { class: 'brand logo-only', href: '#/', 'aria-label': 'Spoofless home', html: LOGO })),
         main)),
     h('nav', { class: 'tabbar', 'aria-label': 'Main' }, navLinks('')),
   );
@@ -81,7 +79,7 @@ async function render() {
   window.scrollTo({ top: 0 });
 }
 
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => { render(); if (!window.__meter || Date.now() - window.__meter.at > 25000) refreshMeter(); });
 onWallet(() => { const c = document.getElementById('chip'); if (c) c.replaceChildren(walletChip()); });
 
 // Quietly reconnect a wallet the person used before (no popup if not allowed).
