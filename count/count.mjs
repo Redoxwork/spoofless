@@ -10,7 +10,7 @@
 import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import {
-  rpc, getLogs, getLogsChunked, blockNumber, blockTime, contractSet, pool, stats, RPCS,
+  rpc, getLogs, getLogsChunked, blockNumber, blockTime, contractSet, pool, stats, RPCS, host,
 } from './rpc.mjs';
 
 const ENV = (k, d) => (process.env[k] === undefined || process.env[k] === '' ? d : process.env[k]);
@@ -116,7 +116,7 @@ const csv = (rows) => {
 async function main() {
   mkdirSync(OUT, { recursive: true });
   const started = new Date().toISOString();
-  console.log('RPC endpoints:', RPCS.join(', '));
+  console.log('BNB data endpoints:', RPCS.map(host).join(', '));
 
   const head = await blockNumber();
   const back = 20000;

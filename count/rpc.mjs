@@ -21,6 +21,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const dead = new Set(); // endpoints out of free quota for this run
 
 export const stats = { calls: 0, retries: 0, splits: 0, dead: [] };
+// Never print a full endpoint URL: a paid or keyed URL carries its API key.
+export const host = (u) => { try { return new URL(u).host; } catch { return 'endpoint'; } };
 
 async function post(url, body) {
   const res = await fetch(url, {
@@ -29,8 +31,8 @@ async function post(url, body) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(45_000),
   });
-  if (res.status === 429) throw new Error(`rate limited (429) by ${url}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
+  if (res.status === 429) { await sleep(3000); throw new Error(`rate limited (429) by ${host(url)}`); }
+  if (!res.ok) throw new Error(`HTTP ${res.status} from ${host(url)}`);
   return res.json();
 }
 
@@ -54,8 +56,8 @@ function markIfDead(url, e) {
   const msg = String(e.message) + ' ' + String(e.cause?.code || e.cause?.message || '');
   if (QUOTA.test(msg) && !dead.has(url)) {
     dead.add(url);
-    stats.dead.push(url);
-    console.log(`dropping ${url}: ${msg.slice(0, 120)}`);
+    stats.dead.push(host(url));
+    console.log(`dropping ${host(url)}: ${msg.replaceAll(url, host(url)).slice(0, 120)}`);
   }
 }
 
