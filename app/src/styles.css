@@ -443,3 +443,13 @@ a.pill-btn[href="#/connect"] { color: var(--ink); }
 .pmeter.p3 i:nth-child(-n+3) { background: var(--green); } .pmeter.p3 i:nth-child(4) { background: rgba(18, 18, 16, .14); }
 .pmeter.p4 i { background: var(--green); }
 .btn.primary:disabled { background: #e6e4dd; color: #8a877e; box-shadow: none; opacity: 1; cursor: not-allowed; }
+
+/* Pay-me link */
+.link-banner { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold, #c9a227) 10%, transparent), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold, #c9a227) 28%, transparent); }
+.link-banner .lb-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--surface); }
+.link-banner .lb-icon svg { width: 18px; height: 18px; }
+.link-out { padding: 12px 14px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.link-out .link-text { display: block; margin-top: 6px; font: 500 12.5px/1.5 var(--mono); word-break: break-all; color: var(--ink, inherit); }
+.btn > span svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; }

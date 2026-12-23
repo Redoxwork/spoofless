@@ -7,14 +7,14 @@ import * as V from './views.js';
 const TABS = [['pay', 'Pay', ICON.pay], ['scan', 'Scan', ICON.scan], ['activity', 'Activity', ICON.activity], ['proof', 'Proof', ICON.proof]];
 const ROUTES = {
   '': V.home, pay: V.home, preview: V.preview, sent: V.sent, scan: V.scan, activity: V.activity, track: V.tracker,
-  proof: V.proof, settings: V.settings, help: V.help, connect: V.connectView, contacts: V.contacts,
+  proof: V.proof, settings: V.settings, help: V.help, connect: V.connectView, contacts: V.contacts, getpaid: V.getPaid, p: V.openLink,
 };
 
 function parseRoute() {
   const [name = '', ...rest] = location.hash.replace(/^#\/?/, '').split('/');
-  return { name, args: rest.map(decodeURIComponent) };
+  return { name, args: rest.map((x) => { try { return decodeURIComponent(x); } catch { return ''; } }) };
 }
-const tabOf = (name) => ({ '': 'pay', pay: 'pay', preview: 'pay', sent: 'pay', track: 'activity', settings: '', help: '', connect: '', contacts: '' }[name] ?? name);
+const tabOf = (name) => ({ '': 'pay', pay: 'pay', preview: 'pay', sent: 'pay', track: 'activity', settings: '', help: '', connect: '', contacts: '', getpaid: 'pay', p: 'pay' }[name] ?? name);
 
 function navLinks(cls) {
   const { name } = parseRoute();
@@ -52,6 +52,7 @@ function topWallet() {
     h('p', { class: 'tiny muted', style: 'margin:2px 10px 6px' }, `${session.name || 'Wallet'} on BNB Chain`),
     h('button', { role: 'menuitem', type: 'button', onclick: () => { copy(a, 'Address copied'); close(); } }, h('span', { html: ICON.copy }), 'Copy address'),
     h('a', { role: 'menuitem', href: addrUrl(a), target: '_blank', rel: 'noopener', onclick: close }, h('span', { html: ICON.external }), 'View on BscScan'),
+    h('a', { role: 'menuitem', href: '#/getpaid', onclick: close }, h('span', { html: ICON.link }), 'Pay-me link'),
     h('a', { role: 'menuitem', href: '#/settings', onclick: close }, h('span', { html: ICON.gear }), 'Settings'),
     h('button', { role: 'menuitem', type: 'button', class: 'danger', onclick: () => { disconnect(); close(); toast('Disconnected'); } }, 'Disconnect'));
   const bal = h('span', { class: 'pill-bal' });

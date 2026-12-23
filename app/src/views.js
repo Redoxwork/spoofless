@@ -51,6 +51,7 @@ const FAQ = [
   ['My wallet already warns me about fakes. Why this?', 'Wallet warnings check an address after a fake has already reached your history, and mostly only fakes someone has reported. Spoofless keeps the person you paid out of your wallet history, so scammers have nothing to copy. In our counts, 0 of 71 Hinkal-only payments got a fake.'],
   ['What can people still see?', 'That you deposited into Hinkal, and that Hinkal paid someone. Not that the two are linked. If the amount and time are unusual, someone could guess, which is why the payout lands at a random time.'],
   ['Is it custodial? Who holds my money?', 'Spoofless never holds your money or keys. Your wallet signs everything. The private step runs on Hinkal, a zero-knowledge payment protocol on BNB Chain.'],
+  ['What is a pay-me link?', 'A link you send to the person paying you. It opens Spoofless with your address already filled in, so they never copy an address from their wallet history, where fakes get planted. Make one under Pay, then Make a pay-me link.'],
   ['What does it cost?', 'Hinkal takes 0.25% of the amount plus a small relayer fee for each payout, which pays that payout\'s gas. Hinkal prices the relayer fee when you send, and Split pays it twice. You also pay a little BNB gas for the deposit, which your wallet shows before you confirm. Spoofless adds nothing.'],
   ['Which wallets work?', 'Any wallet that works with BNB Chain websites: MetaMask, Trust Wallet, Binance Wallet and others. On a phone, open Spoofless inside your wallet app.'],
 ];
@@ -81,6 +82,13 @@ export async function home(node) {
   let check = null, balance = null, timer = null;
 
   const addrView = h('div', { class: 'addr-box', hidden: !to });
+  const viaLink = draft.viaLink && checkRecipient(draft.to || '').ok ? draft : null;
+  const linkBanner = h('div', { class: 'link-banner', hidden: !viaLink });
+  if (viaLink) linkBanner.append(h('span', { class: 'lb-icon', html: ICON.link }),
+    h('div', {}, h('b', {}, 'Opened from a pay-me link'),
+      viaLink.note ? h('p', { class: 'small', style: 'margin:2px 0 0' }, `\u201c${viaLink.note}\u201d`) : null,
+      h('p', { class: 'tiny muted', style: 'margin:4px 0 0' }, 'This address came from their link, not from your wallet history. Only pay a link the person sent you themselves.'),
+      store.contactFor(viaLink.to) ? null : h('button', { class: 'linkbtn', type: 'button', onclick: (e) => { const n = (prompt('Save this address as a contact. Name:') || '').trim().slice(0, 32); if (n) { store.addContact(n, viaLink.to); e.currentTarget.replaceWith(h('span', { class: 'tiny muted' }, `Saved as ${n}.`)); } } }, 'Save as contact')));
   const status = h('div', { 'aria-live': 'polite' });
   const input = h('input', { class: 'input', id: 'to', placeholder: '0x... paste the address', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: to, 'aria-describedby': 'to-help' });
   const amt = h('input', { id: 'amt', inputmode: 'decimal', placeholder: '0.00', value: draft.amount || '', 'aria-label': 'Amount in USDT' });
@@ -137,6 +145,7 @@ export async function home(node) {
   function refresh() {
     const a = parseFloat(amt.value);
     const ok = checkRecipient(input.value).ok && a > 0 && (!check || check.status !== 'fake');
+    if (viaLink) linkBanner.hidden = input.value.trim().toLowerCase() !== viaLink.to.toLowerCase();
     const over = balance !== null && a * (1 + FEE) > balance;
     netWrap.hidden = !(checkRecipient(input.value).ok && a > 0);
     go.disabled = !ok || over || (mode === 'delay' && delayOpt.delay === 'at' && !delayOpt.at);
@@ -204,11 +213,12 @@ export async function home(node) {
         h('h1', {}, 'Pay someone without ', h('span', { class: 'underline-gold' }, 'leaving a trail.')),
         h('p', { class: 'lede' }, 'Wallets warn you after a fake shows up. ', h('b', {}, 'Spoofless keeps the person you paid out of your history, so there is nothing to copy.')),
         h('div', { class: 'card stack' },
-          fromRow,
+          fromRow, linkBanner,
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'to' }, 'Pay to'), chips, input, h('span', { id: 'to-help', class: 'sr' }, 'Paste the full BNB Chain address of the person you are paying.'), addrView, status),
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'amt' }, 'Amount'), h('div', { class: 'amount' }, amt, h('span', { class: 'unit' }, 'USDT')), balEl),
           h('div', { class: 'field' }, h('span', { class: 'label' }, 'How it pays'), modeSeg, modeNote, delayBox),
-          sum, netWrap, go)),
+          sum, netWrap, go,
+          h('p', { class: 'tiny muted', style: 'margin:0;text-align:center' }, 'Getting paid? ', h('a', { href: '#/getpaid' }, 'Make a pay-me link'), ' so people never copy your address from their history.'))),
       h('div', { class: 'stack' }, statCard(),
         h('section', { class: 'card' }, h('p', { class: 'label' }, 'How it works'),
           h('ol', { class: 'steps', style: 'margin-top:12px' },
@@ -765,4 +775,64 @@ export async function help(node) {
 
 export async function notFound(node) {
   node.append(h('div', { class: 'card', style: 'text-align:center;padding:48px 20px' }, h('p', { class: 'label' }, '404'), h('h1', {}, 'Nothing here'), h('p', { class: 'muted' }, 'This page does not exist. Unlike the fakes in your history.'), h('a', { class: 'btn primary', href: '#/pay' }, 'Go to Pay')));
+}
+
+// ---------- Pay-me link ----------
+// The person being paid makes a link with their address in it and sends it to the payer.
+// The payer opens it and Pay fills in that address, so nobody copies an address out of a wallet history.
+const cleanNote = (t) => String(t || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/0x[0-9a-fA-F]{6,}/g, '[address removed]').trim().slice(0, 60);
+const cleanAmt = (t) => { const n = parseFloat(String(t || '').replace(',', '.')); return n > 0 && n < 1e9 ? String(Math.round(n * 100) / 100) : ''; };
+export const payLink = (address, amount, note) => `${location.origin}${location.pathname}#/p/${address}/${cleanAmt(amount)}/${encodeURIComponent(cleanNote(note))}`;
+
+export function openLink(node, address = '', amount = '', note = '') {
+  const r = checkRecipient(address);
+  if (!r.ok) {
+    node.append(h('h1', {}, 'This pay-me link is broken'), h('p', { class: 'lede' }, 'The address in it is not a full BNB Chain address. Ask the person to send the link again.'), h('a', { class: 'btn primary', href: '#/pay' }, 'Go to Pay'));
+    return;
+  }
+  sessionStorage.setItem(DRAFT, JSON.stringify({ to: r.address, amount: cleanAmt(amount), viaLink: true, note: cleanNote(note) }));
+  location.replace('#/pay');
+}
+
+export function getPaid(node) {
+  const addr = h('input', { class: 'input', id: 'me', placeholder: '0x... your address', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: session.address || '' });
+  const amt = h('input', { id: 'req-amt', inputmode: 'decimal', placeholder: 'Optional', 'aria-label': 'Amount in USDT, optional' });
+  const note = h('input', { class: 'input', id: 'req-note', placeholder: 'Optional, e.g. December rent', maxlength: 60, style: 'font-family:var(--sans)' });
+  const out = h('div', { class: 'stack', 'aria-live': 'polite' });
+  function paint() {
+    const r = checkRecipient(addr.value);
+    if (!r.ok) { out.replaceChildren(addr.value.trim() ? h('p', { class: 'tiny', style: 'color:var(--red);margin:0' }, r.reason) : h('p', { class: 'tiny muted', style: 'margin:0' }, session.address ? '' : 'Connect a wallet to fill this in, or paste the address you get paid at.')); return; }
+    const link = payLink(r.address, amt.value, note.value);
+    const shareable = typeof navigator.share === 'function';
+    out.replaceChildren(
+      h('div', { class: 'link-out' }, h('span', { class: 'label' }, 'Your pay-me link'), h('code', { class: 'link-text' }, link)),
+      h('div', { class: 'row', style: 'gap:10px;justify-content:flex-start;flex-wrap:wrap' },
+        h('button', { class: 'btn primary', type: 'button', onclick: () => copy(link, 'Link copied') }, h('span', { html: ICON.copy }), 'Copy link'),
+        shareable ? h('button', { class: 'btn', type: 'button', onclick: () => navigator.share({ title: 'Pay me with Spoofless', text: cleanNote(note.value) || 'Pay me privately on BNB Chain', url: link }).catch(() => {}) }, 'Share') : null,
+        h('a', { class: 'btn', href: link.slice(link.indexOf('#')), title: 'See what the payer sees' }, 'Preview as payer')),
+      h('div', { class: 'addr-box' }, h('p', { class: 'label', style: 'margin-bottom:4px' }, 'The address in the link'), addrChunks(r.address)),
+      h('p', { class: 'tiny muted', style: 'margin:0' }, 'Send it yourself, straight to the person paying you. Anyone can make a link, so they should only pay one that came from you.'));
+  }
+  for (const el of [addr, note]) el.addEventListener('input', paint);
+  amt.addEventListener('input', () => { amt.value = amt.value.replace(',', '.').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').replace(/(\.\d{2})\d+$/, '$1'); paint(); });
+  const offWallet = onWallet(() => { if (!addr.value && session.address) { addr.value = session.address; paint(); } });
+  node.append(
+    h('section', { class: 'grid two' },
+      h('div', { class: 'stack' },
+        h('h1', {}, 'Get paid without a ', h('span', { class: 'underline-gold' }, 'copied address.')),
+        h('p', { class: 'lede' }, 'Scammers plant look-alikes in wallet histories, then wait for someone to copy the wrong one. Send a link instead, and your payer never needs to copy anything.'),
+        h('div', { class: 'card stack' },
+          h('div', { class: 'field' }, h('label', { class: 'label', for: 'me' }, 'Pay me at'), addr),
+          h('div', { class: 'field' }, h('label', { class: 'label', for: 'req-amt' }, 'Amount'), h('div', { class: 'amount' }, amt, h('span', { class: 'unit' }, 'USDT'))),
+          h('div', { class: 'field' }, h('label', { class: 'label', for: 'req-note' }, 'Note'), note),
+          out)),
+      h('div', { class: 'stack' },
+        h('section', { class: 'card' }, h('p', { class: 'label' }, 'How the link works'),
+          h('ol', { class: 'steps', style: 'margin-top:12px' },
+            [['You send the link', 'In the chat you already use with them.'], ['They open it in Spoofless', 'Pay fills in your address from the link, not from their history.'], ['They pay through Hinkal', 'Your address stays out of their public history too.']]
+              .map(([a, b], i) => h('li', { class: 'done' }, h('span', { class: 'b', style: 'background:var(--surface);border-color:var(--line);font:600 14px var(--mono)' }, String(i + 1)), h('div', {}, h('h3', {}, a), h('p', { class: 'muted small', style: 'margin:0' }, b)))))),
+        h('p', { class: 'tiny muted' }, 'The link holds only your address, the amount and the note. Spoofless keeps nothing on a server.'))),
+    footer());
+  paint();
+  return () => offWallet();
 }
