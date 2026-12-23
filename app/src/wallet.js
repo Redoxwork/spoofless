@@ -10,15 +10,28 @@ window.dispatchEvent(new Event('eip6963:requestProvider'));
 
 export function wallets() {
   const list = [...found.values()].map(({ info, provider }) => ({ id: info.uuid, name: info.name, icon: info.icon, provider }));
-  if (!list.length && window.ethereum) list.push({ id: 'injected', name: window.ethereum.isTrust ? 'Trust Wallet' : window.ethereum.isMetaMask ? 'MetaMask' : 'Browser wallet', icon: null, provider: window.ethereum });
+  if (list.length) return list;
+  // Older wallets that don't announce themselves: check their own injected objects.
+  const extra = [
+    [window.okxwallet, 'OKX Wallet'],
+    [window.bitkeep && window.bitkeep.ethereum, 'Bitget Wallet'],
+    [window.BinanceChain, 'Binance Wallet'],
+  ].filter(([p]) => p && p.request).map(([provider, name]) => ({ id: name, name, icon: null, provider }));
+  if (extra.length) return extra;
+  const e = window.ethereum;
+  if (e) list.push({ id: 'injected', name: e.isBinance ? 'Binance Wallet' : e.isOkxWallet ? 'OKX Wallet' : e.isBitKeep ? 'Bitget Wallet' : e.isTrust ? 'Trust Wallet' : e.isMetaMask ? 'MetaMask' : 'Browser wallet', icon: null, provider: e });
   return list;
 }
 
+// Links that open Spoofless inside a phone wallet's own browser (formats from each wallet's docs).
 export function deepLinks() {
-  const here = location.href.replace(/^https?:\/\//, '');
+  const full = location.href, here = full.replace(/^https?:\/\//, '');
+  const okx = 'okx://wallet/dapp/url?dappUrl=' + encodeURIComponent(full);
   return [
     { name: 'MetaMask', note: 'Opens Spoofless in the MetaMask app', href: `https://metamask.app.link/dapp/${here}` },
-    { name: 'Trust Wallet', note: 'Opens Spoofless in the Trust Wallet app', href: `https://link.trustwallet.com/open_url?coin_id=20000714&url=${encodeURIComponent(location.href)}` },
+    { name: 'Trust Wallet', note: 'Opens Spoofless in the Trust Wallet app', href: `https://link.trustwallet.com/open_url?coin_id=20000714&url=${encodeURIComponent(full)}` },
+    { name: 'OKX Wallet', note: 'Opens Spoofless in the OKX app', href: `https://web3.okx.com/download?deeplink=${encodeURIComponent(okx)}` },
+    { name: 'Bitget Wallet', note: 'Opens Spoofless in the Bitget Wallet app', href: `https://bkcode.vip?action=dapp&url=${encodeURIComponent(full)}` },
   ];
 }
 

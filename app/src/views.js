@@ -88,6 +88,11 @@ export async function home(node) {
   const go = h('button', { class: 'btn primary block', disabled: true }, 'Preview what people will see');
   const netWrap = h('div', { 'data-meterline': '', hidden: true }, meterLine(window.__meter));
   const t = TIMING[store.settings.timing];
+  const timingNote = h('p', { class: 'tiny muted', style: 'margin:6px 0 0' });
+  const notes = { quick: 'Fastest, but easier to match to your deposit by time.', normal: 'A good balance. Hard to match by time.', quiet: 'Slowest and hardest to match. Good for larger amounts.' };
+  const timingSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'When it arrives' }, Object.entries(TIMING).map(([k, x]) => h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(store.settings.timing === k),
+    onclick: () => { store.setSetting('timing', k); timingSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === k))); timingNote.textContent = notes[k]; refresh(); } }, x.label, h('small', {}, x.hint))));
+  timingNote.textContent = notes[store.settings.timing];
   const fromRow = h('div', { class: 'from-row' });
   const paintFrom = () => {
     fromRow.hidden = !session.address;
@@ -111,7 +116,7 @@ export async function home(node) {
     netWrap.hidden = !(checkRecipient(input.value).ok && a > 0);
     go.disabled = !ok || over;
     sum.replaceChildren(
-      h('div', { class: 'row' }, h('span', {}, 'Arrives'), h('span', {}, `${t.hint}, at a random time`)),
+      h('div', { class: 'row' }, h('span', {}, 'Arrives'), h('span', {}, `${TIMING[store.settings.timing].hint}, at a random time`)),
       h('div', { class: 'row' }, h('span', {}, 'Hinkal fee (0.25%)'), h('span', {}, a > 0 ? `${fmtUsd(a * FEE)} USDT` : '-')),
       h('div', { class: 'row' }, h('span', {}, 'You deposit'), h('b', {}, a > 0 ? `${fmtUsd(a * (1 + FEE))} USDT` : '-')),
       ...(over ? [h('p', { class: 'tiny', style: 'color:var(--red);margin:0' }, 'That is more than this wallet holds, counting the fee.')] : []));
@@ -174,6 +179,7 @@ export async function home(node) {
           fromRow,
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'to' }, 'Pay to'), chips, input, h('span', { id: 'to-help', class: 'sr' }, 'Paste the full BNB Chain address of the person you are paying.'), addrView, status),
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'amt' }, 'Amount'), h('div', { class: 'amount' }, amt, h('span', { class: 'unit' }, 'USDT')), balEl),
+          h('div', { class: 'field' }, h('span', { class: 'label' }, 'When it arrives'), timingSeg, timingNote),
           sum, netWrap, go)),
       h('div', { class: 'stack' }, statCard(),
         h('section', { class: 'card' }, h('p', { class: 'label' }, 'How it works'),
@@ -636,7 +642,8 @@ export async function connectView(node) {
     list.replaceChildren(...(ws.length ? ws.map((w) => h('button', { class: 'item', style: 'text-align:left;cursor:pointer;grid-template-columns:44px 1fr auto;align-items:center', onclick: async () => {
       try { await connect(w); if (session.chainId !== 56) await switchToBnb(); toast(`Connected ${w.name}`); location.hash = '#/pay'; } catch (e) { err.replaceChildren(h('p', { class: 'alert small' }, explain(e))); }
     } }, w.icon ? h('img', { src: w.icon, alt: '', width: 36, height: 36, style: 'border-radius:10px' }) : h('span', { class: 'tag ink' }, w.name[0]), h('div', {}, h('h3', {}, w.name), h('p', { class: 'tiny muted', style: 'margin:0' }, 'Found in this browser')), h('span', { html: ICON.back, style: 'transform:rotate(180deg);display:inline-flex' })))
-      : [h('p', { class: 'small muted' }, 'No wallet in this browser. On a phone, open Spoofless inside your wallet app:'), ...deepLinks().map((d) => h('a', { class: 'item', href: d.href }, h('h3', {}, d.name), h('p', { class: 'tiny muted', style: 'margin:0' }, d.note)))]));
+      : [h('p', { class: 'small muted' }, 'No wallet in this browser. On a phone, open Spoofless inside your wallet app:'), ...deepLinks().map((d) => h('a', { class: 'item', href: d.href }, h('h3', {}, d.name), h('p', { class: 'tiny muted', style: 'margin:0' }, d.note))),
+        h('p', { class: 'tiny muted' }, 'Binance Wallet, SafePal and others: open their in-app browser and go to this page. Any wallet that works with BNB Chain sites will show up here.')]));
   };
   node.append(h('div', { class: 'grid two' },
     h('div', { class: 'stack' }, h('h1', {}, 'Connect a wallet'), h('p', { class: 'lede' }, 'to pay privately. Spoofless never holds your keys or your money.'), list, err),
