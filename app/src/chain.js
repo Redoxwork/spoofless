@@ -46,7 +46,14 @@ async function call(method, params, tries = 6) {
     try {
       const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: id++, method, params }), signal: AbortSignal.timeout(12000) });
       if (res.status === 429) { await sleep(1200); throw new Error('busy'); }
-      if (!res.ok) { if (res.status === 403) dead.add(url); else failed(url); throw new Error(`HTTP ${res.status}`); }
+      if (!res.ok) {
+        let body = '';
+        try { body = (await res.text()).replace(/\s+/g, ' ').slice(0, 140); } catch {}
+        // Some servers answer a too-wide log search with a 4xx and the reason in the body: split, don't give up on them.
+        if (method === 'eth_getLogs' && RANGE_RE.test(body)) throw new Error(`range: ${body}`);
+        if (res.status === 403) dead.add(url); else failed(url);
+        throw new Error(`HTTP ${res.status}${body ? ' ' + body : ''}`);
+      }
       const out = await res.json();
       if (out.error) {
         const msg = out.error.message || 'rpc error';
@@ -58,7 +65,7 @@ async function call(method, params, tries = 6) {
       fails.delete(url);
       lastSaid.set(url, `${method.replace('eth_', '')} ok`);
       return out.result;
-    } catch (e) { last = e; if (!lastSaid.get(url)?.endsWith(e.message?.slice(0, 60))) lastSaid.set(url, `${method.replace('eth_', '')} ${e.name === 'TimeoutError' ? 'timed out' : String(e.message).slice(0, 60)}`); if (e.name === 'TimeoutError' || e.name === 'TypeError') failed(url); if (method === 'eth_getLogs' && RANGE_RE.test(e.message)) throw e; await sleep(250 * (i + 1)); }
+    } catch (e) { last = e; if (!lastSaid.get(url)?.endsWith(e.message?.slice(0, 60))) lastSaid.set(url, `${method.replace('eth_', '')} ${e.name === 'TimeoutError' ? 'timed out' : String(e.message).slice(0, 130)}`); if (e.name === 'TimeoutError' || e.name === 'TypeError') failed(url); if (method === 'eth_getLogs' && RANGE_RE.test(e.message)) throw e; await sleep(250 * (i + 1)); }
   }
   throw last;
 }
