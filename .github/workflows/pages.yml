@@ -1,5 +1,7 @@
 name: site
 on:
+  push:
+    branches: [main, app-v1]
   workflow_dispatch:
 permissions:
   contents: read
