@@ -48,7 +48,7 @@ function footer() {
 }
 
 const FAQ = [
-  ['My wallet already warns me about fakes. Why this?', 'Wallet warnings check an address after a fake has already reached your history, and mostly only fakes someone has reported. Spoofless keeps the person you paid out of your wallet history, so scammers have nothing to copy. In our counts, 0 of 71 Hinkal-only payments got a fake.'],
+  ['My wallet already warns me about fakes. Why this?', 'Wallet warnings check an address after a fake has already reached your history, and mostly only fakes someone has reported. Spoofless pays through Hinkal, so your BscScan history never shows who you paid and scammers have nothing to copy. In our counts, 0 of 71 Hinkal-only payments got a fake.'],
   ['What can people still see?', 'That you deposited into Hinkal, and that Hinkal paid someone. Not that the two are linked. If the amount and time are unusual, someone could guess. That is why Standard pays out at a random time and Split pays in two unequal parts. Instant is the easiest to guess.'],
   ['Is it custodial? Who holds my money?', 'Spoofless never holds your money or keys. Your wallet signs everything. The private step runs on Hinkal, a zero-knowledge payment protocol on BNB Chain.'],
   ['What is a pay-me link?', 'A link you send to the person paying you. It opens Spoofless with your address already filled in, so they never copy an address from their wallet history, where fakes get planted. Make one under Pay, then Make a pay-me link.'],
@@ -211,7 +211,7 @@ export async function home(node) {
     h('section', { class: 'grid two' },
       h('div', { class: 'stack' },
         h('h1', {}, 'Pay someone without ', h('span', { class: 'underline-gold' }, 'leaving a trail.')),
-        h('p', { class: 'lede' }, 'Wallets warn you after a fake shows up. ', h('b', {}, 'Spoofless keeps the person you paid out of your history, so there is nothing to copy.')),
+        h('p', { class: 'lede' }, 'Wallets warn you when a fake address shows up. ', h('b', {}, 'Spoofless gives scammers nothing to copy.')),
         h('div', { class: 'card stack' },
           fromRow, linkBanner,
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'to' }, 'Pay to'), chips, input, h('span', { id: 'to-help', class: 'sr' }, 'Paste the full BNB Chain address of the person you are paying.'), addrView, status),

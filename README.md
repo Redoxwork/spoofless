@@ -4,7 +4,7 @@
 
 In 9 counts of real BNB payments on Dec 23, 2026, between 16% and 32% of public USDT and USDC payments (middle: 28%) got a fake copy of the payee's address planted in the payer's history within 20 minutes. Payments made only through Hinkal: **0 of 71** in the latest count.
 
-Wallets warn you after a fake shows up. Spoofless keeps the person you paid out of your history: it sends your payment through [Hinkal](https://hinkal-team.gitbook.io/hinkal)'s private pool, so your wallet history shows a deposit into Hinkal and never the person you paid. Scammers have nothing to copy.
+Wallets warn you when a fake address shows up. Spoofless gives scammers nothing to copy: it sends your payment through [Hinkal](https://hinkal-team.gitbook.io/hinkal)'s private pool, so your wallet history shows a deposit into Hinkal and never the person you paid. Scammers have nothing to copy.
 
 ## Built with
 
