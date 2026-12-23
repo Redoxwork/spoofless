@@ -1,7 +1,7 @@
 import './styles.css';
 import { h, $, ICON, LOGO, toast, copy, addrUrl } from './ui.js';
 import { session, onWallet, wallets, connect, switchToBnb, disconnect } from './wallet.js';
-import { networkMeter } from './chain.js';
+import { networkMeter, tokenBalance, USDT } from './chain.js';
 import * as V from './views.js';
 
 const TABS = [['pay', 'Pay', ICON.pay], ['scan', 'Scan', ICON.scan], ['activity', 'Activity', ICON.activity], ['proof', 'Proof', ICON.proof]];
@@ -36,6 +36,13 @@ async function refreshMeter() {
 }
 function $$meters() { document.querySelectorAll('[data-meter]').forEach((n) => n.replaceChildren(meterEl())); }
 
+// A colour avatar made from the address, so you can tell your wallets apart at a glance.
+function avatar(a) {
+  const n = parseInt(a.slice(2, 10), 16), hue = n % 360, hue2 = (hue + 40 + (n >> 9) % 80) % 360;
+  return h('span', { class: 'avatar', 'aria-hidden': 'true', style: `background: conic-gradient(from ${n % 360}deg, hsl(${hue} 70% 55%), hsl(${hue2} 75% 60%), hsl(${hue} 70% 55%))` });
+}
+const BNB_MARK = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" transform="rotate(45 12 12)" fill="#F0B90B"/><rect x="9.5" y="9.5" width="5" height="5" rx="1" transform="rotate(45 12 12)" fill="#fff"/></svg>';
+
 // Top bar pill: Connect wallet, the connected wallet with a small menu, or a switch-network ask.
 function topWallet() {
   if (!session.address) return h('a', { class: 'pill-btn', href: '#/connect' }, h('span', { html: ICON.wallet }), 'Connect wallet');
@@ -47,8 +54,10 @@ function topWallet() {
     h('a', { role: 'menuitem', href: addrUrl(a), target: '_blank', rel: 'noopener', onclick: close }, h('span', { html: ICON.external }), 'View on BscScan'),
     h('a', { role: 'menuitem', href: '#/settings', onclick: close }, h('span', { html: ICON.gear }), 'Settings'),
     h('button', { role: 'menuitem', type: 'button', class: 'danger', onclick: () => { disconnect(); close(); toast('Disconnected'); } }, 'Disconnect'));
-  const btn = h('button', { class: 'pill-btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: (e) => { e.stopPropagation(); menu.hidden ? open() : close(); } },
-    h('span', { class: 'live-dot', 'aria-hidden': 'true' }), `${a.slice(0, 6)}...${a.slice(-4)}`, h('span', { class: 'chev', html: ICON.chevron }));
+  const bal = h('span', { class: 'pill-bal' });
+  tokenBalance(USDT, a).then((v) => { bal.textContent = `${(Number(v / 10n ** 14n) / 1e4).toLocaleString('en-US', { maximumFractionDigits: 2 })} USDT`; }).catch(() => {});
+  const btn = h('button', { class: 'pill-btn acct', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': `Wallet ${a}, on BNB Chain`, onclick: (e) => { e.stopPropagation(); menu.hidden ? open() : close(); } },
+    bal, h('span', { class: 'bnb-mark', title: 'BNB Chain', html: BNB_MARK }), avatar(a), h('span', { class: 'pill-addr' }, `${a.slice(0, 6)}...${a.slice(-4)}`), h('span', { class: 'chev', html: ICON.chevron }));
   function open() { menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); setTimeout(() => addEventListener('click', close, { once: true })); }
   function close() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
   addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
