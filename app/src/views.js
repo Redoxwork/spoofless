@@ -56,10 +56,16 @@ const FAQ = [
 const faq = () => h('div', {}, FAQ.map(([q, a]) => h('details', { class: 'faq' }, h('summary', {}, q), h('p', {}, a))));
 
 function meterLine(m) {
-  if (!m) return h('p', { class: 'tiny muted' }, 'Checking how busy BNB Chain is...');
-  const msg = { calm: 'BNB Chain is calm. Fees are normal.', busy: 'BNB Chain is busy. Your deposit may take a few extra seconds.', crowded: 'BNB Chain is crowded right now. Fees are higher and the deposit may be slow. Waiting a few minutes is fine.' }[m.level];
-  return h('p', { class: 'tiny muted', style: 'display:flex;gap:8px;align-items:center' }, h('span', { class: `dot ${m.level === 'calm' ? 'ok' : m.level === 'busy' ? 'warn' : 'bad'}` }),
-    `${msg} Recent blocks ${Math.round(m.fullness * 100)}% full, gas ${m.gasPrice.toFixed(2)} gwei.`);
+  const words = { calm: 'Calm', busy: 'Busy', crowded: 'Crowded' };
+  const tip = { calm: 'Fees are normal. Your deposit should confirm in seconds.', busy: 'Blocks are filling up. Your deposit may take a few extra seconds.', crowded: 'BNB Chain is crowded. Fees are higher and the deposit may be slow. Waiting a few minutes is fine.' };
+  const bars = h('span', { class: 'bars', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
+  if (!m) return h('div', { class: 'netbox loading', role: 'status' }, h('span', { class: 'meter' }, bars),
+    h('div', {}, h('b', {}, 'Network'), h('p', { class: 'tiny muted', style: 'margin:0' }, 'Checking how busy BNB Chain is...')));
+  return h('div', { class: `netbox ${m.level}`, role: 'status' },
+    h('span', { class: `meter ${m.level}` }, bars),
+    h('div', { style: 'flex:1;min-width:0' },
+      h('div', { class: 'row' }, h('b', {}, `Network: ${words[m.level]}`), h('span', { class: 'tiny', style: 'font-family:var(--mono)' }, `${m.gasPrice.toFixed(2)} gwei`)),
+      h('p', { class: 'tiny muted', style: 'margin:2px 0 0' }, `${tip[m.level]} Last 5 blocks ${Math.round(m.fullness * 100)}% full, read from a public BNB node every 30 seconds.`)));
 }
 
 async function ensureConnected() {
@@ -154,7 +160,7 @@ export async function home(node) {
         h('div', { class: 'card stack' },
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'to' }, 'Pay to'), chips, input, h('span', { id: 'to-help', class: 'sr' }, 'Paste the full BNB Chain address of the person you are paying.'), addrView, status),
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'amt' }, 'Amount'), h('div', { class: 'amount' }, amt, h('span', { class: 'unit' }, 'USDT')), balEl),
-          sum, go, h('div', { 'data-meterline': '' }, meterLine(window.__meter)))),
+          sum, h('div', { 'data-meterline': '' }, meterLine(window.__meter)), go)),
       h('div', { class: 'stack' }, statCard(),
         h('section', { class: 'card' }, h('p', { class: 'label' }, 'How it works'),
           h('ol', { class: 'steps', style: 'margin-top:12px' },
@@ -181,6 +187,33 @@ function fakeAlert(check, pasted, usereal, onOverride) {
   return el;
 }
 
+
+// Money path: you -> Hinkal (public) ... Hinkal -> them (public, later). The hidden link is dashed.
+function flowDiagram(name, { sending = false } = {}) {
+  return h('div', { class: `flow${sending ? ' sending' : ''}`, role: 'img', 'aria-label': `Your money goes into Hinkal, and Hinkal pays ${name} later. The link between you is hidden.` },
+    h('div', { class: 'node you' }, h('span', { class: 'disc' }, 'You'), h('small', {}, 'your wallet')),
+    h('div', { class: 'lane pub' }, h('i', { class: 'coin' }), h('em', {}, 'public')),
+    h('div', { class: 'node pool' }, h('span', { class: 'disc', html: LOGO }), h('small', {}, 'Hinkal')),
+    h('div', { class: 'lane hid' }, h('i', { class: 'coin late' }), h('em', {}, 'later')),
+    h('div', { class: 'node them' }, h('span', { class: 'disc' }, name === 'them' ? 'Them' : name.slice(0, 10)), h('small', {}, 'payee')));
+}
+
+// A short list that shows where a send is, step by step.
+function sendProgress(labels) {
+  const items = labels.map((l) => h('li', {}, h('span', { class: 'b' }), h('span', {}, l)));
+  const el = h('ol', { class: 'sendsteps', 'aria-live': 'polite' }, items);
+  let cur = -1;
+  return {
+    el,
+    to(i, note) {
+      items.forEach((li, k) => { li.className = k < i ? 'done' : k === i ? 'now' : ''; li.querySelector('.b').innerHTML = k < i ? ICON.check : ''; });
+      cur = i;
+      if (note !== undefined) { items[i].querySelector('span:last-child').textContent = note; }
+    },
+    fail() { if (cur >= 0) items[cur].className = 'bad'; },
+  };
+}
+
 // ---------- Preview ----------
 export async function preview(node) {
   const d = JSON.parse(sessionStorage.getItem(DRAFT) || '{}');
@@ -196,36 +229,44 @@ export async function preview(node) {
     h('div', { class: 'stack', style: '--gap:4px' }, h('div', {}, h('h3', {}, title), h('p', { class: 'small muted', style: 'margin:0;font-family:var(--mono)' }, sub)), tag, h('p', { class: 'small muted', style: 'margin:0' }, note)));
 
   btn.addEventListener('click', async () => {
-    if (firstTime && store.settings.warnNew && !confirmBox.checked) { msg.replaceChildren(h('p', { class: 'note' }, 'Tick the box to confirm you checked this new address.')); return; }
-    btn.disabled = true;
+    if (firstTime && store.settings.warnNew && !confirmBox.checked) { msg.replaceChildren(h('p', { class: 'note shake' }, 'Tick the box to confirm you checked this new address.')); return; }
+    btn.disabled = true; btn.classList.add('busy'); btn.replaceChildren(h('span', { class: 'spin', 'aria-hidden': 'true' }), 'Sending privately');
+    flow.classList.add('sending');
+    const pr = sendProgress(['Check your wallet and balance', 'Sign in to Hinkal (free signature)', 'Confirm the deposit in your wallet', 'Payout scheduled']);
+    msg.replaceChildren(pr.el);
     try {
-      msg.replaceChildren(h('p', { class: 'note' }, 'Checking your wallet...'));
+      pr.to(0);
       await ensureConnected();
       const [usdt, bnb] = await Promise.all([tokenBalance(USDT, session.address), bnbBalance(session.address)]);
       if (Number(usdt / 10n ** 12n) / 1e6 < amount * (1 + FEE)) throw new Error('Not enough USDT in this wallet for that amount plus the 0.25% fee.');
       if (bnb < ethers.parseEther('0.0003')) throw new Error('You need a little BNB (about 0.0003) to pay the network fee for the deposit.');
-      if (!hinkal) { msg.replaceChildren(h('p', { class: 'note' }, 'Sign the free Hinkal message in your wallet. It costs nothing and creates your private account.')); hinkal = await connectHinkal(session.signer); }
+      pr.to(1, hinkal ? 'Signed in to Hinkal' : 'Sign in to Hinkal in your wallet (free, no gas)');
+      if (!hinkal) hinkal = await connectHinkal(session.signer);
       const completionTime = pickCompletionTime(t.min, t.max);
       const block = await head();
-      msg.replaceChildren(h('p', { class: 'note' }, 'Confirm the deposit in your wallet. It may ask you to approve USDT first.'));
+      pr.to(2, 'Confirm the deposit in your wallet. It may ask to approve USDT first.');
       const res = await sendPrivately({ hinkal, recipient: d.to, amount: d.amount, token: 'USDT', completionTime });
-      const item = store.addActivity({ id: res.scheduleId, scheduleId: res.scheduleId, depositTx: res.depositTxHash, token: 'USDT', to: d.to.toLowerCase(), from: session.address, amount, fee: amount * FEE, completionTime, created: Date.now(), startBlock: block, status: 'scheduled' });
+      pr.to(3, `Payout scheduled before ${timeOf(completionTime * 1000)}`); pr.to(4);
+      const item = store.addActivity({ id: res.scheduleId, scheduleId: res.scheduleId, depositTx: res.depositTxHash, token: 'USDT', to: d.to.toLowerCase(), from: session.address, amount, fee: amount * FEE, completionTime, created: Date.now(), startBlock: block, status: 'scheduled', justSent: true });
       store.markPaid(d.to);
       sessionStorage.removeItem(DRAFT);
-      toast('Deposit sent. Payout scheduled.');
-      location.hash = `#/track/${encodeURIComponent(item.id)}`;
+      flow.classList.add('done');
+      setTimeout(() => { location.hash = `#/track/${encodeURIComponent(item.id)}`; }, reducedMotion() ? 0 : 900);
     } catch (e) {
-      msg.replaceChildren(h('p', { class: 'alert', style: 'border-top-width:4px;padding:12px 14px', role: 'alert' }, explain(e)));
-      btn.disabled = false;
+      pr.fail(); flow.classList.remove('sending');
+      msg.append(h('p', { class: 'alert rise', style: 'padding:12px 14px;margin-top:10px', role: 'alert' }, explain(e)));
+      btn.disabled = false; btn.classList.remove('busy'); btn.replaceChildren('Try again');
     }
   });
+  const flow = flowDiagram(name);
 
   node.append(h('div', { class: 'grid two' },
     h('div', { class: 'stack' },
       h('a', { class: 'small muted', href: '#/pay', style: 'text-decoration:none' }, '< Edit payment'),
       h('h1', {}, 'Before you send: ', h('span', { style: 'color:var(--gold-ink)' }, 'what the world will see')),
       h('p', { class: 'lede' }, 'BNB Chain is public. Here is exactly what goes on it.'),
-      h('ol', { class: 'steps card' },
+      flow,
+      h('ol', { class: 'steps card reveal' },
         step(1, `You deposit ${fmtUsd(amount * (1 + FEE))} USDT`, 'your wallet  ->  Hinkal pool', h('span', { class: 'tag ink' }, 'PUBLIC'), 'Anyone can see you used Hinkal. Not who you paid.', 'done'),
         step(2, `The link between you and ${name}`, 'kept inside Hinkal', h('span', { class: 'tag gold' }, 'HIDDEN'), `No transfer from you to ${name} will ever exist.`, 'done'),
         step(3, `Hinkal pays ${fmtUsd(amount)} USDT`, `Hinkal pool  ->  ${name}`, h('span', { class: 'tag ink' }, 'PUBLIC'), `In ${t.hint}. The ${fmtUsd(amount * FEE)} difference is Hinkal's 0.25% fee.`, '')),
@@ -298,12 +339,15 @@ export async function tracker(node, id) {
   const receipt = () => copy([`Spoofless receipt`, `Amount: ${fmtUsd(it.amount)} USDT to ${it.to}`, `Deposit: ${txUrl(it.depositTx)}`, it.payoutTx ? `Payout: ${txUrl(it.payoutTx)}` : `Payout due by ${new Date(it.completionTime * 1000).toISOString()}`, `Hinkal schedule: ${it.scheduleId}`].join('\n'), 'Receipt copied');
 
   paint();
+  const showSuccess = it.justSent;
+  if (it.justSent) store.updateActivity(it.id, { justSent: false });
   node.append(h('div', { class: 'grid two' },
     h('div', { class: 'stack' },
       h('a', { class: 'small muted', href: '#/activity', style: 'text-decoration:none' }, '< Activity'),
+      showSuccess ? h('div', { class: 'success rise', role: 'status' }, h('span', { 'aria-hidden': 'true', html: '<svg class="tick" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>' }), h('div', {}, h('b', {}, 'Deposit confirmed'), h('p', { class: 'small muted', style: 'margin:0' }, `Hinkal pays ${name} before ${timeOf(it.completionTime * 1000)}. Nothing links you to them.`))) : null,
       h('h1', {}, `${fmtUsd(it.amount)} USDT`), h('p', { class: 'lede' }, `to ${name}, privately`),
       it.status === 'scheduled' ? h('span', { class: 'tag gold' }, `ARRIVES BY ${timeOf(it.completionTime * 1000)}`) : it.status === 'failed' ? h('span', { class: 'tag red' }, 'NEEDS YOU') : h('span', { class: 'tag green' }, 'PAID'),
-      h('div', { class: 'card' }, stepsBox),
+      h('div', { class: 'card' }, h('div', { class: 'reveal' }, stepsBox)),
       !hinkal && it.status === 'scheduled' ? h('p', { class: 'note' }, 'Reconnect your wallet and open this page again to refresh the payout status. Your payment keeps going either way.') : null,
       it.error ? h('p', { class: 'alert small' }, it.error) : null,
       it.status === 'failed' ? h('section', { class: 'card stack' }, h('h3', {}, 'Get the money back to your wallet'),

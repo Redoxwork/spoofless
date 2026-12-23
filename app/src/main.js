@@ -31,7 +31,7 @@ function meterEl() {
     h('span', { class: 'bars', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { class: 'm-word' }, h('span', { class: 'm-bnb' }, 'BNB '), words[meter.level]));
 }
 async function refreshMeter() {
-  try { meter = await networkMeter(); window.__meter = meter; $$meters(); dispatchEvent(new Event('spoofless:meter')); } catch { /* keep last */ }
+  try { meter = await networkMeter(); meter.at = Date.now(); window.__meter = meter; $$meters(); dispatchEvent(new Event('spoofless:meter')); } catch { /* keep last */ }
 }
 function $$meters() { document.querySelectorAll('[data-meter]').forEach((n) => n.replaceChildren(meterEl())); }
 
@@ -39,8 +39,8 @@ function walletChip() {
   if (!session.address) return h('a', { class: 'wallet-chip', href: '#/connect' }, h('span', { class: 'dot' }), 'Connect');
   const onBnb = session.chainId === 56;
   return h('a', { class: 'wallet-chip', href: '#/settings', title: onBnb ? 'Connected on BNB Chain' : 'Wrong network' },
-    h('span', { class: 'dot ' + (onBnb ? 'ok' : 'bad') }), h('span', { class: onBnb ? 'chip-net' : '' }, onBnb ? 'BNB' : 'Wrong network'), h('span', { class: 'muted chip-net' }, '|'),
-    `${session.address.slice(0, 6)} ... ${session.address.slice(-4)}`);
+    h('span', { class: 'dot ' + (onBnb ? 'ok' : 'bad') }), h('span', { class: onBnb ? 'chip-net' : 'chip-wrong' }, onBnb ? 'BNB' : 'Wrong network'), h('span', { class: 'muted chip-net' }, '|'),
+    h('span', { class: 'addr-long' }, `${session.address.slice(0, 6)} ... ${session.address.slice(-4)}`), h('span', { class: 'addr-short' }, `...${session.address.slice(-4)}`));
 }
 
 function shell() {
@@ -58,9 +58,10 @@ function shell() {
           h('a', { class: 'small muted', href: '#/help' }, 'Help'))),
       h('div', {},
         h('header', { class: 'topbar' },
+          h('div', { class: 'top-left' }, h('span', { 'data-meter': '' }, meterEl())),
           h('a', { class: 'brand', href: '#/', html: LOGO + '<span>spoofless</span>' }),
-          h('div', { class: 'top-right' }, h('span', { 'data-meter': '' }, meterEl()), h('span', { id: 'chip' }, walletChip()),
-            h('a', { class: 'linkbtn', href: '#/settings', 'aria-label': 'Settings', html: ICON.gear }))),
+          h('div', { class: 'top-right' }, h('span', { id: 'chip' }, walletChip()),
+            h('a', { class: 'linkbtn gear', href: '#/settings', 'aria-label': 'Settings', html: ICON.gear }))),
         main)),
     h('nav', { class: 'tabbar', 'aria-label': 'Main' }, navLinks('')),
   );
