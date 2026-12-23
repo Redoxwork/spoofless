@@ -42,16 +42,16 @@ function footer() {
     h('div', { class: 'cols' },
       h('div', {}, h('p', { class: 'label' }, 'Product'), h('a', { href: '#/pay' }, 'Pay'), h('a', { href: '#/scan' }, 'Scan a wallet'), h('a', { href: '#/activity' }, 'Activity'), h('a', { href: '#/settings' }, 'Settings')),
       h('div', {}, h('p', { class: 'label' }, 'Proof'), h('a', { href: '#/proof' }, 'The count'), h('a', { href: '#/proof' }, 'Run it yourself'), h('a', { href: '#/help' }, 'What we can not hide')),
-      h('div', {}, h('p', { class: 'label' }, 'More'), h('a', { href: '#/help' }, 'Help'), h('a', { href: 'https://hinkal-team.gitbook.io/hinkal', target: '_blank', rel: 'noopener' }, 'Hinkal docs'), h('a', { href: 'https://bscscan.com', target: '_blank', rel: 'noopener' }, 'BscScan'))),
+      h('div', {}, h('p', { class: 'label' }, 'More'), h('a', { href: '#/help' }, 'Help'), h('a', { href: 'https://hinkal-team.gitbook.io/hinkal', target: '_blank', rel: 'noopener' }, 'Hinkal docs'), h('a', { href: 'https://bscscan.com', target: '_blank', rel: 'noopener' }, 'BscScan'), h('a', { href: './licenses.txt', target: '_blank', rel: 'noopener' }, 'Licences'))),
     h('p', { class: 'tiny', style: 'margin:0;color:#8f8b80' }, 'No accounts, no cookies, no analytics. Your contacts and activity stay in this browser.'),
     h('div', { class: 'row tiny', style: 'color:#8f8b80;justify-content:flex-end' }, h('a', { href: '#top', onclick: (e) => { e.preventDefault(); scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }); } }, 'Back to top')));
 }
 
 const FAQ = [
-  ['My wallet already warns me about fakes. Why this?', 'Wallet warnings check an address after a fake has already reached your history, and mostly only fakes someone has reported. Spoofless stops the fake from being made: scammers never see who you paid, so they have nothing to copy.'],
+  ['My wallet already warns me about fakes. Why this?', 'Wallet warnings check an address after a fake has already reached your history, and mostly only fakes someone has reported. Spoofless keeps the person you paid out of your wallet history, so scammers have nothing to copy. In our counts, 0 of 71 Hinkal-only payments got a fake.'],
   ['What can people still see?', 'That you deposited into Hinkal, and that Hinkal paid someone. Not that the two are linked. If the amount and time are unusual, someone could guess, which is why the payout lands at a random time.'],
   ['Is it custodial? Who holds my money?', 'Spoofless never holds your money or keys. Your wallet signs everything. The private step runs on Hinkal, a zero-knowledge payment protocol on BNB Chain.'],
-  ['What does it cost?', 'Hinkal charges 0.25% of the amount. You also pay a few cents of BNB for the deposit. Spoofless adds nothing.'],
+  ['What does it cost?', 'Hinkal takes 0.25% of the amount plus a small relayer fee for each payout, which pays that payout\'s gas. Hinkal prices the relayer fee when you send, and Split pays it twice. You also pay a little BNB gas for the deposit, which your wallet shows before you confirm. Spoofless adds nothing.'],
   ['Which wallets work?', 'Any wallet that works with BNB Chain websites: MetaMask, Trust Wallet, Binance Wallet and others. On a phone, open Spoofless inside your wallet app.'],
 ];
 const faq = () => h('div', {}, FAQ.map(([q, a]) => h('details', { class: 'faq' }, h('summary', {}, q), h('p', {}, a))));
@@ -144,7 +144,9 @@ export async function home(node) {
       h('div', { class: 'arrive' }, h('span', { class: 'muted' }, 'Arrives'), h('b', {}, mode === 'delay' && delayOpt.delay === 'at' && !delayOpt.at ? 'Pick a time' : etaText(mode, delayOpt)),
         h('span', { class: 'tiny muted' }, mode === 'instant' ? 'Fastest, but easiest to link to your deposit.' : mode === 'split' ? 'Two unequal parts, so neither matches your deposit.' : mode === 'delay' ? 'Your time, far from your deposit.' : 'A random wait, so no one can match it to your deposit.')),
       ...(a > 0 ? [h('div', { class: 'row' }, h('span', {}, 'Hinkal fee (0.25%)'), h('span', {}, `${fmtUsd(a * FEE)} USDT`)),
-        h('div', { class: 'row' }, h('span', {}, 'You deposit'), h('b', {}, `${fmtUsd(a * (1 + FEE))} USDT`))] : []),
+        h('div', { class: 'row' }, h('span', {}, `Relayer fee${mode === 'split' ? ' x2' : ''}`), h('span', { class: 'muted' }, 'priced when you send')),
+        h('div', { class: 'row' }, h('span', {}, 'You deposit'), h('b', {}, `${fmtUsd(a * (1 + FEE))} USDT + relayer fee`)),
+        h('p', { class: 'tiny muted', style: 'margin:0' }, `The relayer fee pays the gas for ${mode === 'split' ? 'each of the 2 payouts' : 'the payout'}, in USDT. You also pay a little BNB gas for the deposit; your wallet shows it before you confirm.`)] : []),
       ...(over ? [h('p', { class: 'tiny', style: 'color:var(--red);margin:0' }, 'That is more than this wallet holds, counting the fee.')] : []));
     for (const ch of chips.querySelectorAll('button.chip')) ch.setAttribute('aria-pressed', String(store.contacts.find((c) => c.name === ch.textContent)?.address === input.value.trim().toLowerCase()));
   }
@@ -200,7 +202,7 @@ export async function home(node) {
     h('section', { class: 'grid two' },
       h('div', { class: 'stack' },
         h('h1', {}, 'Pay someone without ', h('span', { class: 'underline-gold' }, 'leaving a trail.')),
-        h('p', { class: 'lede' }, 'Wallets warn you after a fake shows up. ', h('b', {}, 'Spoofless stops the fake from being made.')),
+        h('p', { class: 'lede' }, 'Wallets warn you after a fake shows up. ', h('b', {}, 'Spoofless keeps the person you paid out of your history, so there is nothing to copy.')),
         h('div', { class: 'card stack' },
           fromRow,
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'to' }, 'Pay to'), chips, input, h('span', { id: 'to-help', class: 'sr' }, 'Paste the full BNB Chain address of the person you are paying.'), addrView, status),
@@ -290,7 +292,8 @@ export async function preview(node) {
     btn.disabled = true; btn.classList.add('busy'); btn.replaceChildren(h('span', { class: 'spin', 'aria-hidden': 'true' }), 'Sending privately');
     flow.classList.add('sending');
     const pr = sendProgress(['Check your wallet and balance', 'Sign in to Hinkal (free signature)', 'Confirm the deposit in your wallet', 'Payout scheduled']);
-    msg.replaceChildren(pr.el);
+    const feeLine = h('p', { class: 'tiny muted', style: 'margin:8px 2px 0' });
+    msg.replaceChildren(pr.el, feeLine);
     try {
       pr.to(0);
       await ensureConnected();
@@ -299,6 +302,10 @@ export async function preview(node) {
       if (bnb < ethers.parseEther('0.0003')) throw new Error('You need a little BNB (about 0.0003) to pay the network fee for the deposit.');
       pr.to(1, hinkal ? 'Signed in to Hinkal' : 'Sign in to Hinkal in your wallet (free, no gas)');
       if (!hinkal) hinkal = await connectHinkal(session.signer);
+      let relayer = null;
+      try { const fs = await hinkal.getFeeStructure(56, USDT, [USDT], 'Transact', [], 25n); relayer = Number(fs.flatFee / 10n ** 12n) / 1e6; } catch { /* priced inside the send */ }
+      const nPay = mode === 'split' ? 2 : 1;
+      if (relayer !== null) feeLine.replaceChildren(`Hinkal priced it: 0.25% (${fmtUsd(amount * FEE)} USDT) + relayer fee ${fmtUsd(relayer)} USDT${nPay > 1 ? ' x2' : ''} = about ${fmtUsd(amount * (1 + FEE) + relayer * nPay)} USDT to deposit.`);
       const completionTime = completionFor(mode, delayOpt);
       const parts = mode === 'split' ? splitParts(d.amount) : null;
       const block = await head();
@@ -327,9 +334,9 @@ export async function preview(node) {
       h('div', { class: 'eta-card' }, h('span', { class: 'label', style: 'margin:0' }, `${MODES[mode].label} mode`), h('b', {}, `Arrives ${etaText(mode, delayOpt)}`), h('span', { class: 'tiny muted' }, `${MODES[mode].privacy} privacy`)),
       flow,
       h('ol', { class: 'steps card reveal' },
-        step(1, `You deposit ${fmtUsd(amount * (1 + FEE))} USDT`, 'your wallet  ->  Hinkal pool', h('span', { class: 'tag ink' }, 'PUBLIC'), 'Anyone can see you used Hinkal. Not who you paid.', 'done'),
+        step(1, `You deposit about ${fmtUsd(amount * (1 + FEE))} USDT + relayer fee`, 'your wallet  ->  Hinkal pool', h('span', { class: 'tag ink' }, 'PUBLIC'), 'Anyone can see you used Hinkal. Not who you paid.', 'done'),
         step(2, `The link between you and ${name}`, 'kept inside Hinkal', h('span', { class: 'tag gold' }, 'HIDDEN'), `No transfer from you to ${name} will ever exist.`, 'done'),
-        step(3, `Hinkal pays ${fmtUsd(amount)} USDT`, `Hinkal pool  ->  ${name}`, h('span', { class: 'tag ink' }, 'PUBLIC'), `${mode === 'split' ? 'In 2 unequal parts, ' : ''}${etaText(mode, delayOpt)} (${MODES[mode].why}). The ${fmtUsd(amount * FEE)} difference is Hinkal's 0.25% fee.`, '')),
+        step(3, `Hinkal pays ${fmtUsd(amount)} USDT`, `Hinkal pool  ->  ${name}`, h('span', { class: 'tag ink' }, 'PUBLIC'), `${mode === 'split' ? 'In 2 unequal parts, ' : ''}${etaText(mode, delayOpt)} (${MODES[mode].why}). On top: Hinkal's 0.25% (${fmtUsd(amount * FEE)} USDT) and a small relayer fee ${mode === 'split' ? 'for each part' : ''} that pays the payout's gas, priced by Hinkal when you send.`, '')),
       h('div', { class: 'card' }, h('p', { class: 'label' }, 'Paying to'), addrChunks(d.to), h('p', { class: 'tiny', style: 'margin:8px 0 0' }, h('a', { class: 'scan-link', href: addrUrl(d.to), target: '_blank', rel: 'noopener' }, h('span', { html: ICON.external }), 'Open this address on BscScan')))),
     h('div', { class: 'stack' },
       h('section', { class: 'card stack' }, h('p', { class: 'label', style: 'color:var(--red)' }, 'What could still give you away'),
@@ -431,6 +438,10 @@ export async function tracker(node, id) {
           try {
             await ensureConnected();
             if (!hinkal) hinkal = await connectHinkal(session.signer);
+      let relayer = null;
+      try { const fs = await hinkal.getFeeStructure(56, USDT, [USDT], 'Transact', [], 25n); relayer = Number(fs.flatFee / 10n ** 12n) / 1e6; } catch { /* priced inside the send */ }
+      const nPay = mode === 'split' ? 2 : 1;
+      if (relayer !== null) feeLine.replaceChildren(`Hinkal priced it: 0.25% (${fmtUsd(amount * FEE)} USDT) + relayer fee ${fmtUsd(relayer)} USDT${nPay > 1 ? ' x2' : ''} = about ${fmtUsd(amount * (1 + FEE) + relayer * nPay)} USDT to deposit.`);
             const txs = await recoverStuck(hinkal, it.token || 'USDT', session.address);
             if (!txs.length) { toast('Nothing is stuck in your Hinkal balance for this token.'); b.disabled = false; return; }
             store.updateActivity(it.id, { recoverTx: txs[0] }); toast('Sent back to your wallet'); location.reload();
@@ -748,7 +759,7 @@ export async function contacts(node) {
 export async function help(node) {
   node.append(h('h1', {}, 'Help'), h('div', { class: 'grid two' },
     h('section', { class: 'card stack' }, h('h2', {}, 'What Spoofless can not hide'),
-      h('ul', { style: 'margin:0;padding-left:20px;display:grid;gap:8px' }, h('li', {}, 'That you used Hinkal. The deposit is public.'), h('li', {}, 'The amount and time, if both are unusual. The random delay helps.'), h('li', {}, 'Anything you also pay in public to the same person.'), h('li', {}, 'Your wallet address, to the website you connect it to.'))),
+      h('ul', { style: 'margin:0;padding-left:20px;display:grid;gap:8px' }, h('li', {}, 'That you used Hinkal. The deposit is public.'), h('li', {}, 'The amount and time, if both are unusual. The random delay helps.'), h('li', {}, 'Anything you also pay in public to the same person.'), h('li', {}, 'Your wallet address, to the website you connect it to.'), h('li', {}, 'USDT and USDC can freeze any address, Hinkal\'s pool included. Hinkal lists this as a risk.'))),
     h('section', { class: 'card' }, faq())), footer());
 }
 
