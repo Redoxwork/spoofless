@@ -678,9 +678,10 @@ export async function scan(node, addr) {
     } catch (e) {
       if (mine !== runId || left) return;
       // For the wallet from our count, show what the count found, clearly marked as saved.
-      if (savedFor(r.address)) { showScan(out, savedScan(r.address), { failedLive: true }); return; }
+      if (savedFor(r.address)) { showScan(out, savedScan(r.address), { failedLive: true, why: String(e?.message || e).slice(0, 160) }); return; }
       out.replaceChildren(h('div', { class: 'alert stack' }, h('b', {}, 'Could not read BNB Chain right now.'),
         h('p', { class: 'small', style: 'margin:0' }, 'The free public servers are busy or refused this search. Nothing is wrong with this wallet. Try again in a minute, or pick a shorter time.'),
+        h('details', { class: 'tiny muted' }, h('summary', {}, 'Details'), String(e?.message || e).slice(0, 160)),
         h('button', { class: 'btn ghost', type: 'button', onclick: () => run({ aroundTx }) }, 'Try again')));
     } finally { if (mine === runId) go.disabled = false; }
   };
@@ -695,9 +696,13 @@ export async function scan(node, addr) {
   return () => { left = true; runId++; };
 }
 
-function showScan(out, res, { failedLive = false } = {}) {
+// Saved fakes from our count keep only the first fake's transaction, so the others link to the fake address.
+const addrLinkFor = (a) => h('a', { class: 'scan-link', href: addrUrl(a), target: '_blank', rel: 'noopener' }, h('span', { html: ICON.external }), 'Fake address on BscScan');
+
+function showScan(out, res, { failedLive = false, why = '' } = {}) {
   const span = res.saved ? 'in our Dec 23 count' : res.around ? 'in the 20 minutes after the payment from our count' : `in the last ${res.hours === 72 ? '3 days' : res.hours + ' hours'}`;
   const savedNote = res.saved ? h('p', { class: 'note', html: `${ICON.warn}<span>${failedLive ? 'Live BNB data could not be read just now, so this is ' : 'This is '}the saved result from our count on Dec 23, not a live read.</span>` }) : null;
+  if (savedNote && why) savedNote.append(h('details', { class: 'tiny muted', style: 'margin-left:auto' }, h('summary', {}, 'Details'), why));
   if (!res.payments.length) {
     out.replaceChildren(h('div', { class: 'scan-empty' }, h('span', { class: 'se-icon', html: ICON.clock }),
       h('div', {}, h('b', {}, 'No USDT or USDC payments from this wallet'), h('p', { class: 'small muted', style: 'margin:2px 0 0' }, `Nothing to check ${span}. Pick a longer time, or scan the wallet that sent the payment.`))));
@@ -710,7 +715,7 @@ function showScan(out, res, { failedLive = false } = {}) {
     const detail = h('div', { 'aria-live': 'polite' });
     const pick = (f, i) => detail.replaceChildren(h('div', { class: 'card stack rise', style: 'border-color:var(--red)' },
       h('p', { class: 'label', style: 'color:var(--red)' }, `Fake ${i + 1} of ${p.fakes.length}, ${mmss(f.sec)} after, ${f.kind}${f.level === 'likely' ? ', 3-character match' : ''}`),
-      h('div', {}, h('p', { class: 'label' }, 'Real payee'), addrChunks(p.payee)), h('div', {}, h('p', { class: 'label' }, 'Fake'), addrChunks(f.fake, { diffWith: p.payee, mark: true })), scanLink(f.tx, 'Open the fake on BscScan')));
+      h('div', {}, h('p', { class: 'label' }, 'Real payee'), addrChunks(p.payee)), h('div', {}, h('p', { class: 'label' }, 'Fake'), addrChunks(f.fake, { diffWith: p.payee, mark: true })), (f.tx ? scanLink(f.tx, 'Open the fake on BscScan') : addrLinkFor(f.fake))));
     box.replaceChildren(h('div', { class: 'grid two' },
       h('div', { class: 'card stack' },
         h('div', { class: 'row', style: 'flex-wrap:wrap' }, h('p', { class: 'label', style: 'margin:0' }, `Payment ${idx + 1} of ${res.payments.length}`),
@@ -720,7 +725,7 @@ function showScan(out, res, { failedLive = false } = {}) {
         h('p', { class: 'small', style: 'margin:0;text-align:center' }, p.fakes.length ? h('b', { style: 'color:var(--red)' }, `${p.fakes.length} fake${p.fakes.length > 1 ? 's' : ''} in 20 minutes. Tap a dot.`) : h('b', {}, 'No fakes after this payment.')),
         h('p', { class: 'tiny muted', style: 'margin:0;text-align:center' }, 'Rings show time after the payment: 1, 5 and 20 minutes.')),
       h('div', { class: 'stack' }, detail,
-        h('div', { class: 'card stack' }, h('p', { class: 'label' }, 'Every fake'), p.fakes.length ? p.fakes.map((f, i) => h('div', { class: 'row small', style: 'flex-wrap:wrap' }, h('span', { style: 'font-family:var(--mono)' }, `+${mmss(f.sec)}  ${f.kind}`), scanLink(f.tx))) : h('p', { class: 'muted small', style: 'margin:0' }, 'None.')),
+        h('div', { class: 'card stack' }, h('p', { class: 'label' }, 'Every fake'), p.fakes.length ? p.fakes.map((f, i) => h('div', { class: 'row small', style: 'flex-wrap:wrap' }, h('span', { style: 'font-family:var(--mono)' }, `+${mmss(f.sec)}  ${f.kind}`), (f.tx ? scanLink(f.tx) : addrLinkFor(f.fake)))) : h('p', { class: 'muted small', style: 'margin:0' }, 'None.')),
         h('div', { class: 'card' }, h('p', { class: 'label' }, 'Paid to'), addrChunks(p.payee)))));
     if (p.fakes.length) pick(p.fakes[0], 0);
   };
