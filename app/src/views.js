@@ -119,7 +119,7 @@ function arriveBox(mode, opt) {
 export async function home(node) {
   const draft = JSON.parse(sessionStorage.getItem(DRAFT) || '{}');
   let to = draft.to || '';
-  let tok = TOKENS[draft.token] ? draft.token : 'USDT';
+  let tok = Object.hasOwn(TOKENS, draft.token || '') ? draft.token : 'USDT';
   let check = null, balance = null, timer = null;
 
   const addrView = h('div', { class: 'addr-box', hidden: !to });
@@ -188,7 +188,7 @@ export async function home(node) {
     const a = parseFloat(amt.value);
     const ok = checkRecipient(input.value).ok && a > 0 && (!check || check.status !== 'fake');
     if (viaLink) linkBanner.hidden = input.value.trim().toLowerCase() !== viaLink.to.toLowerCase();
-    const over = balance !== null && a * (1 + FEE) > balance;
+    const over = balance !== null && a * (1 + FEE) + (tok === 'BNB' ? 0.0003 : 0) > balance;
     netWrap.hidden = !(checkRecipient(input.value).ok && a > 0);
     go.disabled = !ok || over || (mode === 'delay' && delayOpt.delay === 'at' && !delayOpt.at);
     sum.replaceChildren(
@@ -238,7 +238,7 @@ export async function home(node) {
   }
 
   input.addEventListener('input', onAddr);
-  amt.addEventListener('input', () => { amt.value = amt.value.replace(',', '.').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').replace(/^0+(?=\d)/, '').replace(/^(\d{9})\d+/, '$1').replace(/(\.\d{6})\d+$/, '$1'); refresh(); });
+  amt.addEventListener('input', () => { amt.value = amt.value.replace(',', '.').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').replace(/^0+(?=\d)/, '').replace(/^(\d{9})\d+/, '$1').replace(tok === 'BNB' ? /(\.\d{6})\d+$/ : /(\.\d{2})\d+$/, '$1'); refresh(); });
   go.addEventListener('click', () => {
     if (mode === 'delay' && delayOpt.delay === 'at') { setAt(); if (!delayOpt.at) return; }
     sessionStorage.setItem(DRAFT, JSON.stringify({ to: checkRecipient(input.value).address, amount: amt.value, token: tok, mode, delay: delayOpt }));
@@ -253,7 +253,7 @@ export async function home(node) {
   }
   loadBal();
   const coinNote = h('p', { class: 'tiny muted', style: 'margin:2px 0 0', hidden: tok !== 'BNB' }, 'Our fake-address counts come from USDT and USDC payments, the ones scammers copy most. BNB goes through the same Hinkal pool.');
-  const coinSeg = h('div', { class: 'coin-seg', role: 'radiogroup', 'aria-label': 'Coin' }, ...['USDT', 'USDC', 'BNB'].map((c) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(c === tok), onclick: () => { if (tok === c) return; tok = c; for (const b of coinSeg.children) b.setAttribute('aria-checked', String(b.textContent === tok)); coinNote.hidden = tok !== 'BNB'; if (tok === 'BNB' && viaLink && viaLink.amount && amt.value === String(viaLink.amount)) amt.value = ''; balance = null; loadBal(); refresh(); } }, c)));
+  const coinSeg = h('div', { class: 'coin-seg', role: 'radiogroup', 'aria-label': 'Coin' }, ...['USDT', 'USDC', 'BNB'].map((c) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(c === tok), onclick: () => { if (tok === c) return; tok = c; for (const b of coinSeg.children) b.setAttribute('aria-checked', String(b.textContent === tok)); coinNote.hidden = tok !== 'BNB'; if (tok !== 'BNB') amt.value = amt.value.replace(/(\.\d{2})\d+$/, '$1'); if (tok === 'BNB' && viaLink && viaLink.amount && amt.value === String(viaLink.amount)) amt.value = ''; balance = null; loadBal(); refresh(); } }, c)));
 
   node.append(
     h('section', { class: 'grid two' },
@@ -334,7 +334,7 @@ function ping(text) {
 // ---------- Preview ----------
 export async function preview(node) {
   const d = JSON.parse(sessionStorage.getItem(DRAFT) || '{}');
-  const tok = TOKENS[d.token] ? d.token : 'USDT';
+  const tok = Object.hasOwn(TOKENS, d.token || '') ? d.token : 'USDT';
   const tokAddr = TOKENS[tok].address.toLowerCase();
   if (!d.to || !(parseFloat(d.amount) > 0)) { location.hash = '#/pay'; return; }
   const amount = parseFloat(d.amount);
@@ -368,7 +368,7 @@ export async function preview(node) {
       let relayer = null;
       try { const fs = await hinkal.getFeeStructure(56, tokAddr, [tokAddr], 'Transact', [], 25n); relayer = Number(fs.flatFee / 10n ** 12n) / 1e6; } catch { /* priced inside the send */ }
       const nPay = mode === 'split' ? 2 : 1;
-      if (relayer !== null && Number(usdt / 10n ** 12n) / 1e6 < amount * (1 + FEE) + relayer * nPay) throw new Error(`Not enough ${tok} for this amount plus Hinkal's fees (about ${fmtAmt(amount * (1 + FEE) + relayer * nPay, tok)} ${tok} in total).`);
+      if (relayer !== null && Number(usdt / 10n ** 12n) / 1e6 < amount * (1 + FEE) + relayer * nPay + (TOKENS[tok].native ? 0.0003 : 0)) throw new Error(`Not enough ${tok} for this amount plus Hinkal's fees (about ${fmtAmt(amount * (1 + FEE) + relayer * nPay, tok)} ${tok} in total).`);
       if (relayer !== null) feeLine.replaceChildren(`Hinkal priced it: 0.25% (${fmtAmt(amount * FEE, tok)} ${tok}) + relayer fee ${fmtAmt(relayer, tok)} ${tok}${nPay > 1 ? ' x2' : ''} = about ${fmtAmt(amount * (1 + FEE) + relayer * nPay, tok)} ${tok} to deposit.`);
       if (mode === 'delay' && delayOpt.delay === 'at' && (!delayOpt.at || delayOpt.at < Date.now() + 4 * 60000)) throw new Error('The time you picked is too close or has passed. Go back and pick a new time.');
       const completionTime = completionFor(mode, delayOpt);
@@ -424,7 +424,7 @@ export const sent = (node, id) => tracker(node, id);
 // ---------- Payment tracker ----------
 export async function tracker(node, id) {
   const it = store.findActivity(id);
-  const tk = (it && it.token) || 'USDT';
+  const tk = it && Object.hasOwn(TOKENS, it.token || '') ? it.token : 'USDT';
   if (!it) { node.append(h('div', { class: 'card' }, h('h2', {}, 'Payment not found'), h('p', { class: 'muted' }, 'Payments only live in the browser they were sent from.'), h('a', { class: 'btn quiet', href: '#/activity' }, 'Back to Activity'))); return; }
   const name = store.contactFor(it.to)?.name || 'them';
   const watchBox = h('div');
@@ -508,10 +508,6 @@ export async function tracker(node, id) {
           try {
             await ensureConnected();
             if (!hinkal) hinkal = await connectHinkal(session.signer);
-      let relayer = null;
-      try { const fs = await hinkal.getFeeStructure(56, TOKENS[tk].address.toLowerCase(), [TOKENS[tk].address.toLowerCase()], 'Transact', [], 25n); relayer = Number(fs.flatFee / 10n ** 12n) / 1e6; } catch { /* priced inside the send */ }
-      const nPay = mode === 'split' ? 2 : 1;
-      if (relayer !== null) feeLine.replaceChildren(`Hinkal priced it: 0.25% (${fmtAmt(amount * FEE, tk)} ${tk}) + relayer fee ${fmtAmt(relayer, tk)} ${tk}${nPay > 1 ? ' x2' : ''} = about ${fmtAmt(amount * (1 + FEE) + relayer * nPay, tk)} ${tk} to deposit.`);
             const txs = await recoverStuck(hinkal, tk, session.address);
             if (!txs.length) { toast('Nothing is stuck in your Hinkal balance for this token.'); b.disabled = false; return; }
             store.updateActivity(it.id, { recoverTx: txs[0] }); toast('Sent back to your wallet'); location.reload();
