@@ -652,6 +652,9 @@ function radar(fakes, onPick) {
 }
 
 // ---------- Scan ----------
+// What the scan needs to find the sample payment: its hash, who was paid, and the block our count reached.
+const sampleRef = (x) => ({ tx: x.payment_tx, payee: x.payee, token: x.token, near: proofData.head_block });
+
 export async function scan(node, addr) {
   const example = P.examples?.[0];
   const input = h('input', { class: 'input', placeholder: '0x... any BNB address', value: addr || '', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'BNB address to scan' });
@@ -690,9 +693,9 @@ export async function scan(node, addr) {
   node.append(
     h('h1', {}, 'Scan a wallet'), h('p', { class: 'lede' }, 'See every fake that scammers planted after its payments. Any BNB wallet. No login, no wallet connect needed.'),
     h('div', { class: 'card stack' }, h('label', { class: 'label' }, 'BNB address'), input, h('div', { class: 'row', style: 'flex-wrap:wrap' }, hours, go)),
-    example ? h('p', { class: 'small muted' }, 'Or try a real wallet from our count: ', h('button', { class: 'linkbtn', onclick: () => { input.value = example.payer; run({ aroundTx: example.payment_tx }); } }, 'one that got faked after a payment on BNB')) : null,
+    example ? h('p', { class: 'small muted' }, 'Or try a real wallet from our count: ', h('button', { class: 'linkbtn', onclick: () => { input.value = example.payer; run({ aroundTx: sampleRef(example) }); } }, 'one that got faked after a payment on BNB')) : null,
     h('div', { style: 'height:16px' }), out);
-  if (addr) run(savedFor(addr) && example && addr.toLowerCase() === example.payer ? { aroundTx: example.payment_tx } : {});
+  if (addr) run(savedFor(addr) && example && addr.toLowerCase() === example.payer ? { aroundTx: sampleRef(example) } : {});
   return () => { left = true; runId++; };
 }
 

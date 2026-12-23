@@ -168,9 +168,19 @@ export async function scanWallet(addr, { hours = 24, windowMin = 20, onProgress,
   const W = Math.ceil((windowMin * 60) / spb);
   let from, to;
   if (aroundTx) {
-    const rc = await call('eth_getTransactionReceipt', [aroundTx]);
-    if (!rc) throw new Error('payment not found');
-    from = Number(BigInt(rc.blockNumber)); to = from;
+    // Public servers often don't keep a lookup by transaction hash, so if that comes back empty,
+    // find the payment by its token transfer log near the block where our count saw it.
+    let block = null;
+    try { const rc = await call('eth_getTransactionReceipt', [aroundTx.tx]); if (rc) block = Number(BigInt(rc.blockNumber)); } catch { /* try the log search */ }
+    if (block === null && aroundTx.payee && aroundTx.near) {
+      say(0.04, 'Finding the payment from our count...');
+      const tok = aroundTx.token === 'USDC' ? USDC : USDT;
+      const hit = (await logsChunked({ address: tok, topics: [TRANSFER, pad(w), pad(aroundTx.payee)] }, Math.max(1, aroundTx.near - 400000), Math.min(now, aroundTx.near), 50000))
+        .find((l) => String(l.transactionHash).toLowerCase() === aroundTx.tx.toLowerCase());
+      if (hit) block = Number(BigInt(hit.blockNumber));
+    }
+    if (block === null) throw new Error('payment not found on the public servers');
+    from = block; to = from;
   } else { to = now; from = Math.max(1, to - Math.floor((hours * 3600) / spb)); }
   say(0.05, 'Finding payments...');
   const sent = await logsChunked({ address: [USDT, USDC], topics: [TRANSFER, pad(w)] }, from, to, 50000, (p) => say(0.05 + p * 0.45, 'Finding payments...'));
