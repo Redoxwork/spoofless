@@ -51,7 +51,21 @@ export function addrChunks(addr, { diffWith = null, mark = false } = {}) {
 
 export const fmtUsd = (n, d = 2) => Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 export const mmss = (s) => (s >= 60 ? `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s` : `${Math.round(s)}s`);
-export const timeOf = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+export const timeOf = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+// "Today" / "Tomorrow" / "Dec 25" for a time, from the viewer's own clock.
+export function dayOf(ms, now = Date.now()) {
+  const d = new Date(ms), t = new Date(now), y = new Date(now + 86400000);
+  if (d.toDateString() === t.toDateString()) return 'Today';
+  if (d.toDateString() === y.toDateString()) return 'Tomorrow';
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+// "in 3 hours", "in 45 min"
+export function fromNow(ms, now = Date.now()) {
+  const m = Math.max(1, Math.round((ms - now) / 60000));
+  if (m < 60) return `in ${m} min`;
+  const hrs = m / 60;
+  return `in ${hrs < 10 && m % 60 ? hrs.toFixed(1).replace('.0', '') : Math.round(hrs)} hour${Math.round(hrs) === 1 ? '' : 's'}`;
+}
 export const dateOf = (ms) => new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' });
 
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

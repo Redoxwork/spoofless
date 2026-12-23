@@ -2,16 +2,16 @@
 // What the Hinkal SDK allows (checked in @hinkal/common 0.4.2 and Hinkal's Send docs):
 // - one deposit can pay several recipients/amounts, with ONE completion time for the batch
 // - Hinkal's own app offers "Now" or a random moment "Within 24h", so we keep delays inside 24 hours.
-import { timeOf } from './ui.js';
+import { timeOf, dayOf, fromNow } from './ui.js';
 
 export const MODES = {
   instant: { label: 'Instant', meter: 1, privacy: 'Low', why: 'lands in about 2 minutes, but is the easiest to match to your deposit' },
   standard: { label: 'Standard', meter: 2, privacy: 'Good', why: 'a random wait of 2 to 60 minutes, so no one can match your payment to your deposit' },
-  delay: { label: 'Schedule', meter: 3, privacy: 'Strong', why: 'you pick when it lands, up to 24 hours ahead, so the payout is far from your deposit' },
-  split: { label: 'Split', meter: 3, privacy: 'Strong', why: 'paid in 2 unequal parts within the hour, so neither part matches what you deposited' },
+  delay: { label: 'Schedule', meter: 3, privacy: 'Strong', why: 'you pick when it lands, so the payout is far from your deposit' },
+  split: { label: 'Split', meter: 4, privacy: 'Strongest', why: 'paid in 2 unequal parts within the hour, so neither part matches what you deposited' },
 };
 export const DELAYS = [
-  ['at', 'Pick a time'], ['3h', 'In 3 hours'], ['12h', 'In 12 hours'], ['24r', 'Random, within 24 hours'],
+  ['at', 'Pick a time'], ['3h', 'In 3 hours'], ['12h', 'In 12 hours'], ['24r', 'Random in 24h'],
 ];
 
 const MIN = 60000;
@@ -43,8 +43,8 @@ export function splitParts(amount) {
 
 export function etaText(mode, opts = {}, now = Date.now()) {
   const w = windowFor(mode, opts, now);
-  if (w.about) return `around ${timeOf(w.to)}`;
-  if (w.from === w.to) return `at ${timeOf(w.to)}${new Date(w.to).toDateString() !== new Date(now).toDateString() ? ' tomorrow' : ''}`;
-  const sameDay = new Date(w.to).toDateString() === new Date(now).toDateString();
-  return `between ${timeOf(w.from)} and ${timeOf(w.to)}${sameDay ? '' : ' tomorrow'}`;
+  if (w.about) return `${dayOf(w.to, now)}, around ${timeOf(w.to)} (in about 2 min)`;
+  if (w.from === w.to) return `${dayOf(w.to, now)}, ${timeOf(w.to)} (${fromNow(w.to, now)})`;
+  const same = dayOf(w.from, now) === dayOf(w.to, now);
+  return `${dayOf(w.from, now)}, ${timeOf(w.from)} to ${same ? '' : dayOf(w.to, now) + ', '}${timeOf(w.to)} (${fromNow(w.from, now).replace('in ', 'in ')} to ${fromNow(w.to, now).replace('in ', '')})`;
 }
