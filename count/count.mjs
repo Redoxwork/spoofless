@@ -221,10 +221,14 @@ async function main() {
     const afterDeposit = fakesOf(w.to, d.from, logs, d.block, W, spb);
     const afterPayout = fakesOf(w.to, d.from, logs, w.block, W, spb);
     const all = [...afterDeposit, ...afterPayout];
+    // Did the payer also pay the payee in public around the same time?
+    // Then a fake would come from that public payment, not from Hinkal.
+    const directPublic = logs.some((t) => REAL.has(t.token) && t.value > 0n && ((t.from === d.from && t.to === w.to) || (t.from === w.to && t.to === d.from)));
     return {
       payer: d.from, payee: w.to, token: w.token === USDT ? 'USDT' : 'USDC', amount: usd(w.value),
       deposit_tx: d.tx, payout_tx: w.tx, minutes_between: Math.round(((w.block - d.block) * spb) / 60),
       matching_deposits: n, fakes_of_payee: all.length, first_fake_tx: all[0]?.tx ?? null,
+      also_paid_in_public: directPublic, first_fake_sec_after_payout: afterPayout[0]?.sec ?? null, first_fake_sec_after_deposit: afterDeposit[0]?.sec ?? null,
     };
   });
 
@@ -284,7 +288,7 @@ async function main() {
       median_amount_usd: median(pairRows.map((r) => r.amount)),
       median_minutes_deposit_to_payout: median(pairRows.map((r) => r.minutes_between)),
       payee_faked_in_payer_history: pairHit.length,
-      faked_examples: pairHit.slice(0, 5).map((r) => ({ payer: r.payer, payee: r.payee, deposit_tx: r.deposit_tx, payout_tx: r.payout_tx, first_fake_tx: r.first_fake_tx, matching_deposits: r.matching_deposits, minutes_between: r.minutes_between })),
+      faked_examples: pairHit.slice(0, 5).map((r) => ({ also_paid_in_public: r.also_paid_in_public, after_payout_sec: r.first_fake_sec_after_payout, after_deposit_sec: r.first_fake_sec_after_deposit, payer: r.payer, payee: r.payee, deposit_tx: r.deposit_tx, payout_tx: r.payout_tx, first_fake_tx: r.first_fake_tx, matching_deposits: r.matching_deposits, minutes_between: r.minutes_between })),
       payee_faked_pct: pct(pairHit.length, pairRows.length),
       depositors_sent_fakes_of_hinkal: depHit.length,
       depositors_sent_fakes_of_hinkal_pct: pct(depHit.length, depRows.length),
