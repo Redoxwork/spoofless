@@ -3,7 +3,7 @@ import { h, $, ICON, LOGO, addrChunks, scanLink, txUrl, addrUrl, shortHash, fmtU
 import { store, TIMING } from './store.js';
 import { MODES, DELAYS, windowFor, completionFor, splitParts, etaText, etaParts } from './modes.js';
 import { session, openConnect, switchToBnb, explain, disconnect, onWallet } from './wallet.js';
-import { checkPasted, scanWallet, fakesSince, tokenBalance, bnbBalance, networkMeter, head, USDT, lookalike, serverReport } from './chain.js';
+import { checkPasted, scanWallet, fakesSince, tokenBalance, bnbBalance, networkMeter, head, USDT, lookalike, serverReport, historyRefused } from './chain.js';
 import { checkRecipient, connectHinkal, sendPrivately, waitForPayout, recoverStuck } from './privateSend.js';
 import proofData from './data/proof.json';
 import RUNS from './data/runs.json';
@@ -683,7 +683,7 @@ export async function scan(node, addr) {
       // For the wallet from our count, show what the count found, clearly marked as saved.
       if (savedFor(r.address)) { showScan(out, savedScan(r.address), { failedLive: true, why: `${String(e?.message || e).slice(0, 160)}. Servers: ${serverReport()}` }); return; }
       out.replaceChildren(h('div', { class: 'alert stack' }, h('b', {}, 'Could not read BNB Chain right now.'),
-        h('p', { class: 'small', style: 'margin:0' }, 'The free public servers are busy or refused this search. Nothing is wrong with this wallet. Try again in a minute, or pick a shorter time.'),
+        h('p', { class: 'small', style: 'margin:0' }, historyRefused() ? 'The free BNB servers only share the last few minutes of history, so they refused this search. Nothing is wrong with this wallet.' : 'The free public servers are busy or refused this search. Nothing is wrong with this wallet. Try again in a minute, or pick a shorter time.'),
         h('details', { class: 'tiny muted' }, h('summary', {}, 'Details'), `${String(e?.message || e).slice(0, 160)}. Servers: ${serverReport()}`),
         h('button', { class: 'btn ghost', type: 'button', onclick: () => run({ aroundTx }) }, 'Try again')));
     } finally { if (mine === runId) go.disabled = false; }
@@ -704,7 +704,7 @@ const addrLinkFor = (a) => h('a', { class: 'scan-link', href: addrUrl(a), target
 
 function showScan(out, res, { failedLive = false, why = '' } = {}) {
   const span = res.saved ? 'in our Dec 23 count' : res.around ? 'in the 20 minutes after the payment from our count' : `in the last ${res.hours === 72 ? '3 days' : res.hours + ' hours'}`;
-  const savedNote = res.saved ? h('p', { class: 'note', html: `${ICON.warn}<span>${failedLive ? 'Live BNB data could not be read just now, so this is ' : 'This is '}the saved result from our count on Dec 23, not a live read.</span>` }) : null;
+  const savedNote = res.saved ? h('p', { class: 'note', html: `${ICON.warn}<span>${failedLive ? (historyRefused() ? 'The free BNB servers do not share history this old, so this is ' : 'Live BNB data could not be read just now, so this is ') : 'This is '}the saved result from our count on Dec 23, not a live read.</span>` }) : null;
   if (savedNote && why) savedNote.append(h('details', { class: 'tiny muted', style: 'margin-left:auto' }, h('summary', {}, 'Details'), why));
   if (!res.payments.length) {
     out.replaceChildren(h('div', { class: 'scan-empty' }, h('span', { class: 'se-icon', html: ICON.clock }),

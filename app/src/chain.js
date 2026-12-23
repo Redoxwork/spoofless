@@ -31,7 +31,9 @@ const lastSaid = new Map();
 const host = (u) => { try { const p = new URL(u).hostname.split('.'); return p[p.length - 2]; } catch { return u; } };
 // Free servers keep only recent blocks for log searches: the oldest block each one refused as "archive".
 const tooOld = new Map();
-const ARCHIVE_RE = /archive|pruned|missing trie|history.*(not|un)available/i;
+const ARCHIVE_RE = /archive|pruned|missing trie|history.*(not|un)available|only the latest/i;
+// True when the free servers refused because the blocks are older than they share.
+export const historyRefused = () => tooOld.size > 0;
 export const serverReport = () => RPCS.map((u) => `${host(u)}: ${lastSaid.get(u) || 'no answer yet'}`).join('; ');
 // The biggest block span that worked this visit. Public servers differ (some allow 50,000, some 5,000).
 let spanCap = Infinity;
