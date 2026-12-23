@@ -20,7 +20,9 @@ const ONE = 10n ** 18n;
 
 let cur = 0, id = 1;
 // What public servers say when a log search covers too many blocks or results.
-const RANGE_RE = /range|limit|too many|exceed|10000|too large|too wide|max(imum)? ?block|block.*(span|count)/i;
+const RANGE_RE = /range|too many|10000|too large|too wide|max(imum)? ?block|block.*(span|count)|exceeds? (the )?(max|limit)/i;
+// Servers that refuse log searches outright (some answer every one with "limit exceeded").
+const noLogs = new Set();
 // The biggest block span that worked this visit. Public servers differ (some allow 50,000, some 5,000).
 let spanCap = Infinity;
 // A server that fails twice in a row (down, refused, too slow) is skipped for the rest of the visit.
@@ -33,7 +35,8 @@ async function call(method, params, tries = 6) {
   if (OFFLINE) throw offlineError();
   let last;
   for (let i = 0; i < tries; i++) {
-    const live = RPCS.filter((u) => !dead.has(u));
+    let live = RPCS.filter((u) => !dead.has(u));
+    if (method === 'eth_getLogs' && live.some((u) => !noLogs.has(u))) live = live.filter((u) => !noLogs.has(u));
     if (!live.length) { dead.clear(); }
     const url = (live.length ? live : RPCS)[cur++ % (live.length || RPCS.length)];
     try {
@@ -41,7 +44,12 @@ async function call(method, params, tries = 6) {
       if (res.status === 429) { await sleep(1200); throw new Error('busy'); }
       if (!res.ok) { if (res.status === 403) dead.add(url); else failed(url); throw new Error(`HTTP ${res.status}`); }
       const out = await res.json();
-      if (out.error) throw new Error(out.error.message || 'rpc error');
+      if (out.error) {
+        const msg = out.error.message || 'rpc error';
+        // A refusal that isn't about the block range: this server won't do log searches, try another.
+        if (method === 'eth_getLogs' && !RANGE_RE.test(msg)) noLogs.add(url);
+        throw new Error(msg);
+      }
       fails.delete(url);
       return out.result;
     } catch (e) { last = e; if (e.name === 'TimeoutError' || e.name === 'TypeError') failed(url); if (method === 'eth_getLogs' && RANGE_RE.test(e.message)) throw e; await sleep(250 * (i + 1)); }
