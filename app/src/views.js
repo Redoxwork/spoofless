@@ -49,11 +49,11 @@ function footer() {
 
 const FAQ = [
   ['My wallet already warns me about fakes. Why this?', 'Wallet warnings check an address after a fake has already reached your history, and mostly only fakes someone has reported. Spoofless keeps the person you paid out of your wallet history, so scammers have nothing to copy. In our counts, 0 of 71 Hinkal-only payments got a fake.'],
-  ['What can people still see?', 'That you deposited into Hinkal, and that Hinkal paid someone. Not that the two are linked. If the amount and time are unusual, someone could guess, which is why the payout lands at a random time.'],
+  ['What can people still see?', 'That you deposited into Hinkal, and that Hinkal paid someone. Not that the two are linked. If the amount and time are unusual, someone could guess. That is why Standard pays out at a random time and Split pays in two unequal parts. Instant is the easiest to guess.'],
   ['Is it custodial? Who holds my money?', 'Spoofless never holds your money or keys. Your wallet signs everything. The private step runs on Hinkal, a zero-knowledge payment protocol on BNB Chain.'],
   ['What is a pay-me link?', 'A link you send to the person paying you. It opens Spoofless with your address already filled in, so they never copy an address from their wallet history, where fakes get planted. Make one under Pay, then Make a pay-me link.'],
   ['What does it cost?', 'Hinkal takes 0.25% of the amount plus a small relayer fee for each payout, which pays that payout\'s gas. Hinkal prices the relayer fee when you send, and Split pays it twice. You also pay a little BNB gas for the deposit, which your wallet shows before you confirm. Spoofless adds nothing.'],
-  ['Which wallets work?', 'Any wallet that works with BNB Chain websites: MetaMask, Trust Wallet, Binance Wallet and others. On a phone, open Spoofless inside your wallet app.'],
+  ['Which wallets work?', 'Any wallet that works with BNB Chain websites: MetaMask, Trust Wallet, OKX Wallet, Bitget Wallet, Binance Wallet and others. On a phone, open Spoofless inside your wallet app.'],
 ];
 const faq = () => h('div', {}, FAQ.map(([q, a]) => h('details', { class: 'faq' }, h('summary', {}, q), h('p', {}, a))));
 
@@ -315,6 +315,7 @@ export async function preview(node) {
       let relayer = null;
       try { const fs = await hinkal.getFeeStructure(56, USDT, [USDT], 'Transact', [], 25n); relayer = Number(fs.flatFee / 10n ** 12n) / 1e6; } catch { /* priced inside the send */ }
       const nPay = mode === 'split' ? 2 : 1;
+      if (relayer !== null && Number(usdt / 10n ** 12n) / 1e6 < amount * (1 + FEE) + relayer * nPay) throw new Error(`Not enough USDT for this amount plus Hinkal's fees (about ${fmtUsd(amount * (1 + FEE) + relayer * nPay)} USDT in total).`);
       if (relayer !== null) feeLine.replaceChildren(`Hinkal priced it: 0.25% (${fmtUsd(amount * FEE)} USDT) + relayer fee ${fmtUsd(relayer)} USDT${nPay > 1 ? ' x2' : ''} = about ${fmtUsd(amount * (1 + FEE) + relayer * nPay)} USDT to deposit.`);
       const completionTime = completionFor(mode, delayOpt);
       const parts = mode === 'split' ? splitParts(d.amount) : null;
@@ -323,11 +324,11 @@ export async function preview(node) {
       const res = await sendPrivately({ hinkal, recipient: d.to, amount: d.amount, parts, token: 'USDT', completionTime });
       const due = completionTime ? completionTime : Math.floor(Date.now() / 1000) + 180;
       pr.to(3, `Payout scheduled, arrives by ${timeOf(due * 1000)}`); pr.to(4);
-      const item = store.addActivity({ id: res.scheduleId, scheduleId: res.scheduleId, depositTx: res.depositTxHash, token: 'USDT', to: d.to.toLowerCase(), from: session.address, amount, fee: amount * FEE, completionTime: due, mode, parts, created: Date.now(), startBlock: block, status: 'scheduled', justSent: true });
+      const item = store.addActivity({ id: res.scheduleId, scheduleId: res.scheduleId, depositTx: res.depositTxHash, token: 'USDT', to: d.to.toLowerCase(), from: session.address, amount, fee: amount * FEE, relayerFee: relayer !== null ? relayer * nPay : null, completionTime: due, mode, parts, created: Date.now(), startBlock: block, status: 'scheduled', justSent: true });
       store.markPaid(d.to);
       sessionStorage.removeItem(DRAFT);
       flow.classList.add('done');
-      setTimeout(() => { location.hash = `#/track/${encodeURIComponent(item.id)}`; }, reducedMotion() ? 0 : 900);
+      setTimeout(() => { if (/^#\/preview/.test(location.hash)) location.hash = `#/track/${encodeURIComponent(item.id)}`; }, reducedMotion() ? 0 : 900);
     } catch (e) {
       pr.fail(); flow.classList.remove('sending');
       msg.append(h('p', { class: 'alert rise', style: 'padding:12px 14px;margin-top:10px', role: 'alert' }, explain(e)));
@@ -371,7 +372,8 @@ export async function tracker(node, id) {
   const name = store.contactFor(it.to)?.name || 'them';
   const watchBox = h('div');
   const stepsBox = h('ol', { class: 'steps' });
-  let stop = false;
+  let stop = false, retry = null;
+  const ac = new AbortController();
 
   function paint() {
     const done = (s) => ({ scheduled: 2, paid: 4, watched: 5, failed: 1 }[it.status] || 2) >= s;
@@ -386,15 +388,16 @@ export async function tracker(node, id) {
   }
 
   async function poll() {
-    if (it.status !== 'scheduled' || !hinkal) return;
+    if (stop || it.status !== 'scheduled' || !hinkal) return;
     try {
-      const tx = await waitForPayout(hinkal, it.scheduleId, { everyMs: 15000, onStatus: (s) => { if (s.txHash) store.updateActivity(it.id, { payoutTx: s.txHash }); } });
+      const tx = await waitForPayout(hinkal, it.scheduleId, { everyMs: 15000, signal: ac.signal, onStatus: (s) => { if (s.txHash) store.updateActivity(it.id, { payoutTx: s.txHash }); } });
       store.updateActivity(it.id, { status: 'paid', payoutTx: tx.transactionHash || it.payoutTx, paidAt: Date.now() });
-      toast(`Paid to ${name}`); ping(`Paid to ${name}`); countdown.remove(); paint(); watch();
+      if (stop) return;
+      toast(`Paid to ${name}`); ping(`Paid to ${name}`); clearInterval(cdTimer); countdown.remove(); paint(); watch();
     } catch (e) {
       if (stop) return;
       if (/Hinkal reported/.test(e.message)) { store.updateActivity(it.id, { status: 'failed', error: 'Hinkal reported that this payout failed. Copy the receipt and contact Hinkal support with its schedule id.' }); paint(); }
-      else setTimeout(poll, 30000); // network hiccup: try again
+      else retry = setTimeout(poll, 30000); // network hiccup: try again
     }
   }
 
@@ -435,7 +438,7 @@ export async function tracker(node, id) {
   node.append(h('div', { class: 'grid two' },
     h('div', { class: 'stack' },
       h('a', { class: 'small muted', href: '#/activity', style: 'text-decoration:none' }, '< Activity'),
-      showSuccess ? h('div', { class: 'success rise', role: 'status' }, h('span', { 'aria-hidden': 'true', html: '<svg class="tick" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>' }), h('div', {}, h('b', {}, 'Deposit confirmed'), h('p', { class: 'small muted', style: 'margin:0' }, `Hinkal pays ${name} before ${timeOf(it.completionTime * 1000)}. Nothing links you to them.`))) : null,
+      showSuccess ? h('div', { class: 'success rise', role: 'status' }, h('span', { 'aria-hidden': 'true', html: '<svg class="tick" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>' }), h('div', {}, h('b', {}, 'Deposit confirmed'), h('p', { class: 'small muted', style: 'margin:0' }, `Hinkal pays ${name} before ${timeOf(it.completionTime * 1000)}. Your wallet history won't show them.`))) : null,
       h('h1', {}, `${fmtUsd(it.amount)} USDT`), h('p', { class: 'lede' }, `to ${name}, privately`),
       it.status === 'scheduled' ? countdown : it.status === 'failed' ? h('span', { class: 'tag red' }, 'NEEDS YOU') : h('span', { class: 'tag green' }, 'PAID'),
       h('div', { class: 'card' }, h('div', { class: 'reveal' }, stepsBox)),
@@ -462,13 +465,14 @@ export async function tracker(node, id) {
       h('section', { class: 'card stack' }, h('h3', {}, `Tell ${name} it is coming`), h('p', { class: 'small muted', style: 'margin:0' }, 'Copies a short message with the amount and arrival time. It never includes your wallet.'),
         h('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr' }, h('button', { class: 'btn primary', onclick: share }, 'Copy message'), h('button', { class: 'btn ghost', onclick: receipt }, 'Copy receipt'))),
       h('section', { class: 'card kv' }, h('p', { class: 'label' }, 'Details'),
-        h('div', { class: 'row' }, h('span', {}, 'You deposited'), h('span', {}, `${fmtUsd(it.amount + it.fee)} USDT`)),
+        h('div', { class: 'row' }, h('span', {}, 'You deposited'), h('span', {}, it.relayerFee != null ? `${fmtUsd(it.amount + it.fee + it.relayerFee)} USDT` : `${fmtUsd(it.amount + it.fee)} USDT + relayer fee`)),
         h('div', { class: 'row' }, h('span', {}, 'Hinkal fee (0.25%)'), h('span', {}, `${fmtUsd(it.fee)} USDT`)),
+        h('div', { class: 'row' }, h('span', {}, `Relayer fee${it.parts ? ' x2' : ''}`), h('span', { class: it.relayerFee != null ? '' : 'muted' }, it.relayerFee != null ? `${fmtUsd(it.relayerFee)} USDT` : 'not recorded')),
         h('div', { class: 'row' }, h('span', {}, 'Deposit'), scanLink(it.depositTx, shortHash(it.depositTx))),
         it.payoutTx ? h('div', { class: 'row' }, h('span', {}, 'Payout'), scanLink(it.payoutTx, shortHash(it.payoutTx))) : null,
         h('div', {}, h('span', { class: 'muted' }, 'Paying to'), h('div', { style: 'margin-top:4px' }, addrChunks(it.to)))))));
   poll(); watch();
-  return () => { stop = true; clearInterval(cdTimer); };
+  return () => { stop = true; ac.abort(); clearInterval(cdTimer); clearTimeout(retry); };
 }
 
 // ---------- Activity: one history of sends, fakes caught and scans ----------

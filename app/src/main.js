@@ -61,7 +61,6 @@ function topWallet() {
     bal, h('span', { class: 'bnb-mark', title: 'BNB Chain', html: BNB_MARK }), avatar(a), h('span', { class: 'pill-addr' }, `${a.slice(0, 6)}...${a.slice(-4)}`), h('span', { class: 'chev', html: ICON.chevron }));
   function open() { menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); setTimeout(() => addEventListener('click', close, { once: true })); }
   function close() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   return h('span', { class: 'pill-wrap' }, btn, menu);
 }
 
@@ -96,19 +95,25 @@ function shell() {
   return main;
 }
 
-let cleanup = null;
+let cleanup = null, renderId = 0;
 async function render() {
+  const mine = ++renderId;
   const { name, args } = parseRoute();
   const view = ROUTES[name] || V.notFound;
   const main = shell();
   if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; }
   const node = h('div', { class: 'view' });
   main.append(node);
-  try { cleanup = (await view(node, ...args)) || null; } catch (e) { console.error(e); node.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Something went wrong'), h('p', { class: 'muted' }, String(e.message || e)))); }
+  try {
+    const c = (await view(node, ...args)) || null;
+    if (mine !== renderId) { if (c) try { c(); } catch { /* ignore */ } return; } // a newer page opened while this one loaded
+    cleanup = c;
+  } catch (e) { if (mine !== renderId) return; console.error(e); node.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Something went wrong'), h('p', { class: 'muted' }, String(e.message || e)))); }
   if (location.hash && !/^#\/?$/.test(location.hash)) main.focus({ preventScroll: true });
   window.scrollTo({ top: 0 });
 }
 
+addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('.pill-menu:not([hidden])').forEach((mn) => { mn.hidden = true; mn.previousElementSibling?.setAttribute?.('aria-expanded', 'false'); }); });
 addEventListener('scroll', () => { const t = document.querySelector('.topbar'); if (t) t.classList.toggle('scrolled', scrollY > 6); }, { passive: true });
 window.addEventListener('hashchange', () => { render(); if (!window.__meter || Date.now() - window.__meter.at > 25000) refreshMeter(); });
 onWallet(() => { const c = document.getElementById('chip'); if (c) c.replaceChildren(walletChip()); document.querySelectorAll('[data-chip]').forEach((n) => n.replaceChildren(topWallet())); });
