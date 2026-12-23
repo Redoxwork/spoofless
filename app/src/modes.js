@@ -34,11 +34,12 @@ export function completionFor(mode, opts = {}, now = Date.now()) {
   return Math.floor((w.from + Math.random() * (w.to - w.from)) / 1000);
 }
 
-// Two unequal parts (between 35% and 65%), in whole cents, adding up exactly.
-export function splitParts(amount) {
-  const cents = Math.round(Number(amount) * 100);
-  const a = Math.round(cents * (0.35 + Math.random() * 0.3));
-  return [(a / 100).toFixed(2), ((cents - a) / 100).toFixed(2)];
+// Two unequal parts (between 35% and 65%), in whole cents (or 6 decimals for BNB), adding up exactly.
+export function splitParts(amount, dp = 2) {
+  const k = 10 ** dp;
+  const units = Math.round(Number(amount) * k);
+  const a = Math.round(units * (0.35 + Math.random() * 0.3));
+  return [(a / k).toFixed(dp), ((units - a) / k).toFixed(dp)];
 }
 
 export function etaText(mode, opts = {}, now = Date.now()) {

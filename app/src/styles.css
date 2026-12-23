@@ -569,3 +569,5 @@ a.pill-btn[href="#/connect"] { color: var(--ink); }
 .coin-seg button { border: 0; background: transparent; border-radius: 8px; padding: 7px 9px; font: 600 13px var(--mono); color: var(--sub); cursor: pointer; min-height: 34px; }
 .coin-seg button[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(18, 18, 16, .12); }
 .coin-seg button:focus-visible { outline: 2px solid var(--gold-ink, #8a6a00); outline-offset: 1px; }
+.amount input.long { font-size: 22px; }
+@media (max-width: 380px) { .coin-seg button { padding: 7px 7px; } }

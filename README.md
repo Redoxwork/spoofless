@@ -71,6 +71,7 @@ What is in it:
 
 - **Pay**: checks the pasted address against your own recent payments (not a blocklist), shows the full address in groups, warns on first-time recipients, then a preview of what is public and what is hidden.
 - **Payment modes**: Instant, Standard (random 2 to 60 minutes, the default), Schedule (pick a time within 24 hours) and Split (two unequal parts), each with its arrival time and how much it hides.
+- **Coins**: USDT, USDC or BNB, all through Hinkal's BNB Chain pool. The fake-address counts above come from USDT and USDC payments, the ones scammers copy most.
 - **Pay-me link**: the person being paid makes a link with their address and sends it. The payer opens it and Pay fills in the address, so nobody copies one out of a wallet history.
 - **Fees shown before you send**: Hinkal's 0.25% plus its relayer fee per payout (Split pays it twice), priced by Hinkal when you send. BNB gas for the deposit shows in your wallet. Spoofless adds nothing.
 - **Scan**: any BNB wallet, no connect needed. A radar shows each fake by how many minutes after the payment it landed, with BscScan links.

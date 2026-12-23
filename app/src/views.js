@@ -1,5 +1,5 @@
 import { ethers } from 'ethers';
-import { h, $, ICON, LOGO, addrChunks, scanLink, txUrl, addrUrl, shortHash, fmtUsd, mmss, timeOf, dateOf, toast, copy, countUp, reducedMotion } from './ui.js';
+import { h, $, ICON, LOGO, addrChunks, scanLink, txUrl, addrUrl, shortHash, fmtUsd, fmtAmt, mmss, timeOf, dateOf, toast, copy, countUp, reducedMotion } from './ui.js';
 import { store, TIMING } from './store.js';
 import { MODES, DELAYS, windowFor, completionFor, splitParts, etaText, etaParts } from './modes.js';
 import { session, openConnect, switchToBnb, explain, disconnect, onWallet } from './wallet.js';
@@ -184,6 +184,7 @@ export async function home(node) {
     h('a', { class: 'chip', href: '#/contacts', style: 'display:inline-flex;align-items:center;gap:6px;text-decoration:none' }, h('span', { html: ICON.plus }), store.contacts.length ? 'Contacts' : 'Save a contact'));
 
   function refresh() {
+    amt.classList.toggle('long', amt.value.length > 6);
     const a = parseFloat(amt.value);
     const ok = checkRecipient(input.value).ok && a > 0 && (!check || check.status !== 'fake');
     if (viaLink) linkBanner.hidden = input.value.trim().toLowerCase() !== viaLink.to.toLowerCase();
@@ -192,9 +193,9 @@ export async function home(node) {
     go.disabled = !ok || over || (mode === 'delay' && delayOpt.delay === 'at' && !delayOpt.at);
     sum.replaceChildren(
       arriveBox(mode, delayOpt),
-      ...(a > 0 ? [h('div', { class: 'row' }, h('span', {}, 'Hinkal fee (0.25%)'), h('span', {}, `${fmtUsd(a * FEE)} ${tok}`)),
+      ...(a > 0 ? [h('div', { class: 'row' }, h('span', {}, 'Hinkal fee (0.25%)'), h('span', {}, `${fmtAmt(a * FEE, tok)} ${tok}`)),
         h('div', { class: 'row' }, h('span', {}, `Relayer fee${mode === 'split' ? ' x2' : ''}`), h('span', { class: 'muted' }, 'priced when you send')),
-        h('div', { class: 'row' }, h('span', {}, 'You deposit'), h('b', {}, `${fmtUsd(a * (1 + FEE))} ${tok} + relayer fee`)),
+        h('div', { class: 'row' }, h('span', {}, 'You deposit'), h('b', {}, `${fmtAmt(a * (1 + FEE), tok)} ${tok} + relayer fee`)),
         h('p', { class: 'tiny muted', style: 'margin:0' }, `The relayer fee pays the gas for ${mode === 'split' ? 'each of the 2 payouts' : 'the payout'}, in ${tok}. You also pay a little BNB gas for the deposit; your wallet shows it before you confirm.`)] : []),
       ...(over ? [h('p', { class: 'tiny', style: 'color:var(--red);margin:0' }, 'That is more than this wallet holds, counting the fee.')] : []));
     for (const ch of chips.querySelectorAll('button.chip')) ch.setAttribute('aria-pressed', String(store.contacts.find((c) => c.name === ch.textContent)?.address === input.value.trim().toLowerCase()));
@@ -248,10 +249,11 @@ export async function home(node) {
     if (!session.address) return;
     const want = tok;
     balEl.replaceChildren('Reading balance...');
-    tokenBalance(TOKENS[tok].address.toLowerCase(), session.address).then((b) => { if (want !== tok) return; balance = Number(b / 10n ** 12n) / 1e6; balEl.replaceChildren(`Balance ${fmtUsd(balance)} ${tok} `, h('button', { class: 'linkbtn', type: 'button', onclick: () => { amt.value = (Math.floor((balance / (1 + FEE)) * 100) / 100).toFixed(2); refresh(); } }, 'Max')); refresh(); }).catch(() => balEl.replaceChildren('Balance unavailable right now.'));
+    (TOKENS[tok].native ? bnbBalance(session.address) : tokenBalance(TOKENS[tok].address.toLowerCase(), session.address)).then((b) => { if (want !== tok) return; balance = Number(b / 10n ** 12n) / 1e6; balEl.replaceChildren(`Balance ${fmtAmt(balance, tok)} ${tok} `, h('button', { class: 'linkbtn', type: 'button', onclick: () => { amt.value = tok === 'BNB' ? (Math.floor((Math.max(0, balance - 0.001) / (1 + FEE)) * 1e6) / 1e6).toFixed(6).replace(/0+$/, '').replace(/\.$/, '') : (Math.floor((balance / (1 + FEE)) * 100) / 100).toFixed(2); refresh(); } }, 'Max')); refresh(); }).catch(() => balEl.replaceChildren('Balance unavailable right now.'));
   }
   loadBal();
-  const coinSeg = h('div', { class: 'coin-seg', role: 'radiogroup', 'aria-label': 'Coin' }, ...['USDT', 'USDC'].map((c) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(c === tok), onclick: () => { if (tok === c) return; tok = c; for (const b of coinSeg.children) b.setAttribute('aria-checked', String(b.textContent === tok)); balance = null; loadBal(); refresh(); } }, c)));
+  const coinNote = h('p', { class: 'tiny muted', style: 'margin:2px 0 0', hidden: tok !== 'BNB' }, 'Our fake-address counts come from USDT and USDC payments, the ones scammers copy most. BNB goes through the same Hinkal pool.');
+  const coinSeg = h('div', { class: 'coin-seg', role: 'radiogroup', 'aria-label': 'Coin' }, ...['USDT', 'USDC', 'BNB'].map((c) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(c === tok), onclick: () => { if (tok === c) return; tok = c; for (const b of coinSeg.children) b.setAttribute('aria-checked', String(b.textContent === tok)); coinNote.hidden = tok !== 'BNB'; if (tok === 'BNB' && viaLink && viaLink.amount && amt.value === String(viaLink.amount)) amt.value = ''; balance = null; loadBal(); refresh(); } }, c)));
 
   node.append(
     h('section', { class: 'grid two' },
@@ -261,7 +263,7 @@ export async function home(node) {
         h('div', { class: 'card stack' },
           fromRow, linkBanner,
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'to' }, 'Pay to'), chips, input, h('span', { id: 'to-help', class: 'sr' }, 'Paste the full BNB Chain address of the person you are paying.'), addrView, status),
-          h('div', { class: 'field' }, h('label', { class: 'label', for: 'amt' }, 'Amount'), h('div', { class: 'amount' }, amt, coinSeg), balEl),
+          h('div', { class: 'field' }, h('label', { class: 'label', for: 'amt' }, 'Amount'), h('div', { class: 'amount' }, amt, coinSeg), balEl, coinNote),
           h('div', { class: 'field' }, h('span', { class: 'label' }, 'How it pays'), modeSeg, modeNote, delayBox),
           sum, netWrap, go,
           h('a', { class: 'paylink-chip', href: '#/getpaid' }, h('span', { class: 'pc-icon', html: ICON.link }), h('span', { class: 'pc-text' }, h('b', {}, 'Getting paid? Make a pay-me link'), h('span', {}, 'People pay you without copying your address')), h('span', { class: 'pc-go', html: ICON.arrow })))),
@@ -357,21 +359,22 @@ export async function preview(node) {
       pr.to(0);
       if (!navigator.onLine) throw new Error('You are offline. Nothing was sent. Try again when you are back online.');
       await ensureConnected();
-      const [usdt, bnb] = await Promise.all([tokenBalance(tokAddr, session.address), bnbBalance(session.address)]);
+      const bnb = await bnbBalance(session.address);
+      const usdt = TOKENS[tok].native ? bnb : await tokenBalance(tokAddr, session.address);
       if (Number(usdt / 10n ** 12n) / 1e6 < amount * (1 + FEE)) throw new Error(`Not enough ${tok} in this wallet for that amount plus the 0.25% fee.`);
-      if (bnb < ethers.parseEther('0.0003')) throw new Error('You need a little BNB (about 0.0003) to pay the network fee for the deposit.');
+      if (TOKENS[tok].native ? Number(bnb / 10n ** 12n) / 1e6 < amount * (1 + FEE) + 0.0003 : bnb < ethers.parseEther('0.0003')) throw new Error(TOKENS[tok].native ? 'Keep a little extra BNB (about 0.0003) for the network fee on top of the amount and the 0.25% fee.' : 'You need a little BNB (about 0.0003) to pay the network fee for the deposit.');
       pr.to(1, hinkal ? 'Signed in to Hinkal' : 'Sign in to Hinkal in your wallet (free, no gas)');
       if (!hinkal) hinkal = await connectHinkal(session.signer);
       let relayer = null;
       try { const fs = await hinkal.getFeeStructure(56, tokAddr, [tokAddr], 'Transact', [], 25n); relayer = Number(fs.flatFee / 10n ** 12n) / 1e6; } catch { /* priced inside the send */ }
       const nPay = mode === 'split' ? 2 : 1;
-      if (relayer !== null && Number(usdt / 10n ** 12n) / 1e6 < amount * (1 + FEE) + relayer * nPay) throw new Error(`Not enough ${tok} for this amount plus Hinkal's fees (about ${fmtUsd(amount * (1 + FEE) + relayer * nPay)} ${tok} in total).`);
-      if (relayer !== null) feeLine.replaceChildren(`Hinkal priced it: 0.25% (${fmtUsd(amount * FEE)} ${tok}) + relayer fee ${fmtUsd(relayer)} ${tok}${nPay > 1 ? ' x2' : ''} = about ${fmtUsd(amount * (1 + FEE) + relayer * nPay)} ${tok} to deposit.`);
+      if (relayer !== null && Number(usdt / 10n ** 12n) / 1e6 < amount * (1 + FEE) + relayer * nPay) throw new Error(`Not enough ${tok} for this amount plus Hinkal's fees (about ${fmtAmt(amount * (1 + FEE) + relayer * nPay, tok)} ${tok} in total).`);
+      if (relayer !== null) feeLine.replaceChildren(`Hinkal priced it: 0.25% (${fmtAmt(amount * FEE, tok)} ${tok}) + relayer fee ${fmtAmt(relayer, tok)} ${tok}${nPay > 1 ? ' x2' : ''} = about ${fmtAmt(amount * (1 + FEE) + relayer * nPay, tok)} ${tok} to deposit.`);
       if (mode === 'delay' && delayOpt.delay === 'at' && (!delayOpt.at || delayOpt.at < Date.now() + 4 * 60000)) throw new Error('The time you picked is too close or has passed. Go back and pick a new time.');
       const completionTime = completionFor(mode, delayOpt);
-      const parts = mode === 'split' ? splitParts(d.amount) : null;
+      const parts = mode === 'split' ? splitParts(d.amount, tok === 'BNB' ? 6 : 2) : null;
       const block = await head();
-      pr.to(2, `Confirm the deposit in your wallet. It may ask to approve ${tok} first.`);
+      pr.to(2, TOKENS[tok].native ? 'Confirm the deposit in your wallet.' : `Confirm the deposit in your wallet. It may ask to approve ${tok} first.`);
       const res = await sendPrivately({ hinkal, recipient: d.to, amount: d.amount, parts, token: tok, completionTime });
       const due = completionTime ? completionTime : Math.floor(Date.now() / 1000) + 180;
       pr.to(3, `Payout scheduled, arrives by ${timeOf(due * 1000)}`); pr.to(4);
@@ -398,9 +401,9 @@ export async function preview(node) {
       h('div', { class: 'eta-card' }, h('span', { class: 'label', style: 'margin:0' }, `${MODES[mode].label} mode`), h('b', {}, `Arrives ${etaText(mode, delayOpt)}`), h('span', { class: 'tiny muted' }, `${MODES[mode].privacy} privacy`)),
       flow,
       h('ol', { class: 'steps card reveal' },
-        step(1, `You deposit about ${fmtUsd(amount * (1 + FEE))} ${tok} + relayer fee`, 'your wallet  ->  Hinkal pool', h('span', { class: 'tag ink' }, 'PUBLIC'), 'Anyone can see you used Hinkal. Not who you paid.', 'done'),
+        step(1, `You deposit about ${fmtAmt(amount * (1 + FEE), tok)} ${tok} + relayer fee`, 'your wallet  ->  Hinkal pool', h('span', { class: 'tag ink' }, 'PUBLIC'), 'Anyone can see you used Hinkal. Not who you paid.', 'done'),
         step(2, `The link between you and ${name}`, 'kept inside Hinkal', h('span', { class: 'tag gold' }, 'HIDDEN'), `No transfer from you to ${name} will ever exist.`, 'done'),
-        step(3, `Hinkal pays ${fmtUsd(amount)} ${tok}`, `Hinkal pool  ->  ${name}`, h('span', { class: 'tag ink' }, 'PUBLIC'), `${mode === 'split' ? 'In 2 unequal parts, ' : ''}${etaText(mode, delayOpt)} (${MODES[mode].why}). On top: Hinkal's 0.25% (${fmtUsd(amount * FEE)} ${tok}) and a small relayer fee ${mode === 'split' ? 'for each part' : ''} that pays the payout's gas, priced by Hinkal when you send.`, '')),
+        step(3, `Hinkal pays ${fmtAmt(amount, tok)} ${tok}`, `Hinkal pool  ->  ${name}`, h('span', { class: 'tag ink' }, 'PUBLIC'), `${mode === 'split' ? 'In 2 unequal parts, ' : ''}${etaText(mode, delayOpt)} (${MODES[mode].why}). On top: Hinkal's 0.25% (${fmtAmt(amount * FEE, tok)} ${tok}) and a small relayer fee ${mode === 'split' ? 'for each part' : ''} that pays the payout's gas, priced by Hinkal when you send.`, '')),
       h('div', { class: 'card' }, h('p', { class: 'label' }, 'Paying to'), addrChunks(d.to), h('p', { class: 'tiny', style: 'margin:8px 0 0' }, h('a', { class: 'scan-link', href: addrUrl(d.to), target: '_blank', rel: 'noopener' }, h('span', { html: ICON.external }), 'Open this address on BscScan')))),
     h('div', { class: 'stack' },
       h('section', { class: 'card stack' }, h('p', { class: 'label', style: 'color:var(--red)' }, 'What could still give you away'),
@@ -470,8 +473,8 @@ export async function tracker(node, id) {
     if (!stop) { store.updateActivity(it.id, { status: 'watched' }); paint(); clock.textContent = 'Done'; }
   }
 
-  const share = () => copy(`A payment of ${fmtUsd(it.amount)} ${tk} is on its way to you on BNB Chain. It arrives by ${timeOf(it.completionTime * 1000)}${it.payoutTx ? `: ${txUrl(it.payoutTx)}` : '.'}`, 'Message copied. Send it to ' + name);
-  const receipt = () => copy([`Spoofless receipt`, `Amount: ${fmtUsd(it.amount)} ${tk} to ${it.to}`, `Deposit: ${txUrl(it.depositTx)}`, it.payoutTx ? `Payout: ${txUrl(it.payoutTx)}` : `Payout due by ${new Date(it.completionTime * 1000).toISOString()}`, `Hinkal schedule: ${it.scheduleId}`].join('\n'), 'Receipt copied');
+  const share = () => copy(`A payment of ${fmtAmt(it.amount, tk)} ${tk} is on its way to you on BNB Chain. It arrives by ${timeOf(it.completionTime * 1000)}${it.payoutTx ? `: ${txUrl(it.payoutTx)}` : '.'}`, 'Message copied. Send it to ' + name);
+  const receipt = () => copy([`Spoofless receipt`, `Amount: ${fmtAmt(it.amount, tk)} ${tk} to ${it.to}`, `Deposit: ${txUrl(it.depositTx)}`, it.payoutTx ? `Payout: ${txUrl(it.payoutTx)}` : `Payout due by ${new Date(it.completionTime * 1000).toISOString()}`, `Hinkal schedule: ${it.scheduleId}`].join('\n'), 'Receipt copied');
 
   paint();
   const showSuccess = it.justSent;
@@ -493,7 +496,7 @@ export async function tracker(node, id) {
     h('div', { class: 'stack' },
       h('a', { class: 'small muted', href: '#/activity', style: 'text-decoration:none' }, '< Activity'),
       showSuccess ? h('div', { class: 'success rise', role: 'status' }, h('span', { 'aria-hidden': 'true', html: '<svg class="tick" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>' }), h('div', {}, h('b', {}, 'Deposit confirmed'), h('p', { class: 'small muted', style: 'margin:0' }, `Hinkal pays ${name} before ${timeOf(it.completionTime * 1000)}. Your wallet history won't show them.`))) : null,
-      h('h1', {}, `${fmtUsd(it.amount)} ${tk}`), h('p', { class: 'lede' }, `to ${name}, privately`),
+      h('h1', {}, `${fmtAmt(it.amount, tk)} ${tk}`), h('p', { class: 'lede' }, `to ${name}, privately`),
       it.status === 'scheduled' ? countdown : it.status === 'failed' ? h('span', { class: 'tag red' }, 'NEEDS YOU') : h('span', { class: 'tag green' }, 'PAID'),
       h('div', { class: 'card' }, h('div', { class: 'reveal' }, stepsBox)),
       !hinkal && it.status === 'scheduled' ? h('p', { class: 'note' }, 'Reconnect your wallet and open this page again to refresh the payout status. Your payment keeps going either way.') : null,
@@ -508,7 +511,7 @@ export async function tracker(node, id) {
       let relayer = null;
       try { const fs = await hinkal.getFeeStructure(56, TOKENS[tk].address.toLowerCase(), [TOKENS[tk].address.toLowerCase()], 'Transact', [], 25n); relayer = Number(fs.flatFee / 10n ** 12n) / 1e6; } catch { /* priced inside the send */ }
       const nPay = mode === 'split' ? 2 : 1;
-      if (relayer !== null) feeLine.replaceChildren(`Hinkal priced it: 0.25% (${fmtUsd(amount * FEE)} ${tk}) + relayer fee ${fmtUsd(relayer)} ${tk}${nPay > 1 ? ' x2' : ''} = about ${fmtUsd(amount * (1 + FEE) + relayer * nPay)} ${tk} to deposit.`);
+      if (relayer !== null) feeLine.replaceChildren(`Hinkal priced it: 0.25% (${fmtAmt(amount * FEE, tk)} ${tk}) + relayer fee ${fmtAmt(relayer, tk)} ${tk}${nPay > 1 ? ' x2' : ''} = about ${fmtAmt(amount * (1 + FEE) + relayer * nPay, tk)} ${tk} to deposit.`);
             const txs = await recoverStuck(hinkal, tk, session.address);
             if (!txs.length) { toast('Nothing is stuck in your Hinkal balance for this token.'); b.disabled = false; return; }
             store.updateActivity(it.id, { recoverTx: txs[0] }); toast('Sent back to your wallet'); location.reload();
@@ -519,9 +522,9 @@ export async function tracker(node, id) {
       h('section', { class: 'card stack' }, h('h3', {}, `Tell ${name} it is coming`), h('p', { class: 'small muted', style: 'margin:0' }, 'Copies a short message with the amount and arrival time. It never includes your wallet.'),
         h('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr' }, h('button', { class: 'btn primary', onclick: share }, 'Copy message'), h('button', { class: 'btn ghost', onclick: receipt }, 'Copy receipt'))),
       h('section', { class: 'card kv' }, h('p', { class: 'label' }, 'Details'),
-        h('div', { class: 'row' }, h('span', {}, 'You deposited'), h('span', {}, it.relayerFee != null ? `${fmtUsd(it.amount + it.fee + it.relayerFee)} ${tk}` : `${fmtUsd(it.amount + it.fee)} ${tk} + relayer fee`)),
-        h('div', { class: 'row' }, h('span', {}, 'Hinkal fee (0.25%)'), h('span', {}, `${fmtUsd(it.fee)} ${tk}`)),
-        h('div', { class: 'row' }, h('span', {}, `Relayer fee${it.parts ? ' x2' : ''}`), h('span', { class: it.relayerFee != null ? '' : 'muted' }, it.relayerFee != null ? `${fmtUsd(it.relayerFee)} ${tk}` : 'not recorded')),
+        h('div', { class: 'row' }, h('span', {}, 'You deposited'), h('span', {}, it.relayerFee != null ? `${fmtAmt(it.amount + it.fee + it.relayerFee, tk)} ${tk}` : `${fmtAmt(it.amount + it.fee, tk)} ${tk} + relayer fee`)),
+        h('div', { class: 'row' }, h('span', {}, 'Hinkal fee (0.25%)'), h('span', {}, `${fmtAmt(it.fee, tk)} ${tk}`)),
+        h('div', { class: 'row' }, h('span', {}, `Relayer fee${it.parts ? ' x2' : ''}`), h('span', { class: it.relayerFee != null ? '' : 'muted' }, it.relayerFee != null ? `${fmtAmt(it.relayerFee, tk)} ${tk}` : 'not recorded')),
         h('div', { class: 'row' }, h('span', {}, 'Deposit'), scanLink(it.depositTx, shortHash(it.depositTx))),
         it.payoutTx ? h('div', { class: 'row' }, h('span', {}, 'Payout'), scanLink(it.payoutTx, shortHash(it.payoutTx))) : null,
         h('div', {}, h('span', { class: 'muted' }, 'Paying to'), h('div', { style: 'margin-top:4px' }, addrChunks(it.to)))))));
@@ -538,7 +541,7 @@ function historyRows() {
   const sends = store.activity.map((x) => ({
     kind: 'send', id: x.id, at: x.created, status: ['paid', 'watched'].includes(x.status) ? 'paid' : x.status, token: x.token || 'USDT', amount: x.amount,
     who: x.to, tx: x.payoutTx || x.depositTx, href: `#/track/${encodeURIComponent(x.id)}`, raw: x,
-    title: `${fmtUsd(x.amount)} ${x.token || 'USDT'} to ${nameOf(x.to)}`,
+    title: `${fmtAmt(x.amount, x.token || 'USDT')} ${x.token || 'USDT'} to ${nameOf(x.to)}`,
     sub: x.status === 'scheduled' ? `Arrives by ${timeOf(x.completionTime * 1000)}` : ['paid', 'watched'].includes(x.status) ? `${x.fakes || 0} fakes in the 20-minute watch` : 'Payout needs you',
     search: [x.to, x.depositTx, x.payoutTx, x.scheduleId, x.amount, nameOf(x.to)].join(' '),
   }));
@@ -581,7 +584,7 @@ export async function activity(node) {
   const more = h('details', { class: 'card', style: 'padding:14px 16px' }, h('summary', { style: 'cursor:pointer;font-weight:600' }, 'More filters'),
     h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:12px' },
       sel('status', 'Status', [['any', 'Any status'], ['scheduled', 'Scheduled'], ['paid', 'Paid'], ['failed', 'Needs you']]),
-      sel('token', 'Token', [['any', 'Any token'], ['USDT', 'USDT'], ['USDC', 'USDC']]),
+      sel('token', 'Token', [['any', 'Any token'], ['USDT', 'USDT'], ['USDC', 'USDC'], ['BNB', 'BNB']]),
       sel('who', 'Contact or address', [['any', 'Anyone'], ...people.map((a) => [a, nameOf(a)])]),
       date('from', 'From'), date('to', 'To')));
 

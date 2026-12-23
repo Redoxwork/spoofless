@@ -50,6 +50,8 @@ export function addrChunks(addr, { diffWith = null, mark = false } = {}) {
 }
 
 export const fmtUsd = (n, d = 2) => Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+// Amount in a coin: dollars-coins to the cent, BNB to 6 decimals.
+export const fmtAmt = (n, tok) => tok === 'BNB' ? Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 }) : fmtUsd(n);
 export const mmss = (s) => (s >= 60 ? `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s` : `${Math.round(s)}s`);
 export const timeOf = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 // "Today" / "Tomorrow" / "Dec 25" for a time, from the viewer's own clock.

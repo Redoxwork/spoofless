@@ -12,6 +12,8 @@ export const BNB_CHAIN_ID = 56;
 export const TOKENS = {
   USDT: { address: '0x55d398326f99059fF775485246999027B3197955', decimals: 18 },
   USDC: { address: '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d', decimals: 18 },
+  // Native BNB: Hinkal uses the zero address for a chain's own coin (no approval, sent as value).
+  BNB: { address: '0x0000000000000000000000000000000000000000', decimals: 18, native: true },
 };
 // Hinkal's BNB pool, from @hinkal/common deploy data. Never send to it directly:
 // Hinkal's docs say plain transfers to the pool are lost.
