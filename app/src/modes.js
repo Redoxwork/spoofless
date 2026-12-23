@@ -1,0 +1,50 @@
+// Payment modes: how and when Hinkal pays the person.
+// What the Hinkal SDK allows (checked in @hinkal/common 0.4.2 and Hinkal's Send docs):
+// - one deposit can pay several recipients/amounts, with ONE completion time for the batch
+// - Hinkal's own app offers "Now" or a random moment "Within 24h", so we keep delays inside 24 hours.
+import { timeOf } from './ui.js';
+
+export const MODES = {
+  instant: { label: 'Instant', meter: 1, privacy: 'Low', why: 'lands in about 2 minutes, but is the easiest to match to your deposit' },
+  standard: { label: 'Standard', meter: 2, privacy: 'Good', why: 'a random wait of 2 to 60 minutes, so no one can match your payment to your deposit' },
+  delay: { label: 'Delay', meter: 3, privacy: 'Strong', why: 'you pick a later time, up to 24 hours, so the payout is far from your deposit' },
+  split: { label: 'Split', meter: 3, privacy: 'Strong', why: 'paid in 2 unequal parts within the hour, so neither part matches what you deposited' },
+};
+export const DELAYS = [
+  ['3h', 'In 3 hours'], ['12h', 'In 12 hours'], ['24r', 'Random, within 24 hours'], ['at', 'Pick a time'],
+];
+
+const MIN = 60000;
+// The arrival window, in ms since epoch: { from, to } (equal when fixed).
+export function windowFor(mode, opts = {}, now = Date.now()) {
+  if (mode === 'instant') return { from: now + 1 * MIN, to: now + 3 * MIN, about: true };
+  if (mode === 'delay') {
+    if (opts.delay === '3h') return { from: now + 180 * MIN, to: now + 180 * MIN };
+    if (opts.delay === '12h') return { from: now + 720 * MIN, to: now + 720 * MIN };
+    if (opts.delay === 'at' && opts.at) { const t = Math.min(Math.max(opts.at, now + 5 * MIN), now + 1440 * MIN); return { from: t, to: t }; }
+    return { from: now + 5 * MIN, to: now + 1440 * MIN };
+  }
+  return { from: now + 2 * MIN, to: now + 60 * MIN };
+}
+
+// Pick the actual completion time (seconds) for Hinkal, inside the window. Instant sends none.
+export function completionFor(mode, opts = {}, now = Date.now()) {
+  if (mode === 'instant') return undefined;
+  const w = windowFor(mode, opts, now);
+  return Math.floor((w.from + Math.random() * (w.to - w.from)) / 1000);
+}
+
+// Two unequal parts (between 35% and 65%), in whole cents, adding up exactly.
+export function splitParts(amount) {
+  const cents = Math.round(Number(amount) * 100);
+  const a = Math.round(cents * (0.35 + Math.random() * 0.3));
+  return [(a / 100).toFixed(2), ((cents - a) / 100).toFixed(2)];
+}
+
+export function etaText(mode, opts = {}, now = Date.now()) {
+  const w = windowFor(mode, opts, now);
+  if (w.about) return `around ${timeOf(w.to)}`;
+  if (w.from === w.to) return `at ${timeOf(w.to)}${new Date(w.to).toDateString() !== new Date(now).toDateString() ? ' tomorrow' : ''}`;
+  const sameDay = new Date(w.to).toDateString() === new Date(now).toDateString();
+  return `between ${timeOf(w.from)} and ${timeOf(w.to)}${sameDay ? '' : ' tomorrow'}`;
+}

@@ -1,9 +1,10 @@
 import { ethers } from 'ethers';
 import { h, $, ICON, LOGO, addrChunks, scanLink, txUrl, addrUrl, shortHash, fmtUsd, mmss, timeOf, dateOf, toast, copy, countUp, reducedMotion } from './ui.js';
 import { store, TIMING } from './store.js';
+import { MODES, DELAYS, windowFor, completionFor, splitParts, etaText } from './modes.js';
 import { session, wallets, deepLinks, connect, switchToBnb, explain, disconnect, onWallet } from './wallet.js';
 import { checkPasted, scanWallet, fakesSince, tokenBalance, bnbBalance, networkMeter, head, USDT, lookalike } from './chain.js';
-import { checkRecipient, connectHinkal, pickCompletionTime, sendPrivately, waitForPayout, recoverStuck } from './privateSend.js';
+import { checkRecipient, connectHinkal, sendPrivately, waitForPayout, recoverStuck } from './privateSend.js';
 import proofData from './data/proof.json';
 import RUNS from './data/runs.json';
 
@@ -87,12 +88,27 @@ export async function home(node) {
   const sum = h('div', { class: 'kv small' });
   const go = h('button', { class: 'btn primary block', disabled: true }, 'Preview what people will see');
   const netWrap = h('div', { 'data-meterline': '', hidden: true }, meterLine(window.__meter));
-  const t = TIMING[store.settings.timing];
-  const timingNote = h('p', { class: 'tiny muted', style: 'margin:6px 0 0' });
-  const notes = { quick: 'Fastest, but easier to match to your deposit by time.', normal: 'The default. A random wait up to an hour.', quiet: 'Hardest to match by time. Good for larger amounts.' };
-  const timingSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'When it arrives' }, Object.entries(TIMING).map(([k, x]) => h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(store.settings.timing === k),
-    onclick: () => { store.setSetting('timing', k); timingSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === k))); timingNote.textContent = notes[k]; refresh(); } }, x.label, h('small', {}, x.hint))));
-  timingNote.textContent = notes[store.settings.timing];
+  let mode = MODES[store.settings.mode] ? store.settings.mode : 'standard';
+  let delayOpt = { delay: '3h', at: null };
+  const meterBars = (n) => h('span', { class: `pmeter p${n}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
+  const modeSeg = h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Payment mode' }, Object.entries(MODES).map(([k, m]) => h('button', { type: 'button', role: 'radio', 'data-k': k, 'aria-checked': String(mode === k),
+    onclick: () => { mode = k; store.setSetting('mode', k); paintMode(); refresh(); } }, h('b', {}, m.label), meterBars(m.meter), h('small', {}, m.privacy))));
+  const atInput = h('input', { type: 'datetime-local', class: 'input', style: 'font-family:var(--sans);min-height:46px', 'aria-label': 'Pay at this time',
+    onchange: (e) => { delayOpt.at = new Date(e.target.value).getTime(); refresh(); } });
+  const delayChips = h('div', { class: 'chips' }, DELAYS.map(([k, l]) => h('button', { type: 'button', class: 'chip', 'data-d': k, 'aria-pressed': String(delayOpt.delay === k),
+    onclick: () => { delayOpt.delay = k; delayChips.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.d === k))); atInput.hidden = k !== 'at'; refresh(); } }, l)));
+  atInput.hidden = true;
+  const delayBox = h('div', { class: 'stack', style: 'margin-top:10px' }, delayChips, atInput, h('p', { class: 'tiny muted', style: 'margin:0' }, 'Up to 24 hours, the longest wait Hinkal itself offers.'));
+  const modeNote = h('p', { class: 'tiny muted', style: 'margin:8px 0 0' });
+  function paintMode() {
+    modeSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.k === mode)));
+    delayBox.hidden = mode !== 'delay';
+    modeNote.replaceChildren(h('b', {}, `${MODES[mode].label}: `), `${MODES[mode].privacy} privacy (${MODES[mode].why}).`);
+    const now = new Date(); now.setSeconds(0, 0);
+    atInput.min = new Date(now.getTime() + 5 * 60000 - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    atInput.max = new Date(now.getTime() + 1440 * 60000 - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+  paintMode();
   const fromRow = h('div', { class: 'from-row' });
   const paintFrom = () => {
     fromRow.hidden = !session.address;
@@ -116,7 +132,7 @@ export async function home(node) {
     netWrap.hidden = !(checkRecipient(input.value).ok && a > 0);
     go.disabled = !ok || over;
     sum.replaceChildren(
-      h('div', { class: 'row', style: 'align-items:flex-start' }, h('span', {}, 'Arrives'), h('span', { style: 'text-align:right' }, `In ${TIMING[store.settings.timing].hint}`, h('br'), h('span', { class: 'tiny muted' }, '(a random wait, so no one can match your payment to your deposit)'))),
+      h('div', { class: 'row', style: 'align-items:flex-start' }, h('span', {}, 'Arrives'), h('span', { style: 'text-align:right' }, h('b', {}, etaText(mode, delayOpt)), h('br'), h('span', { class: 'tiny muted' }, mode === 'instant' ? '(about 2 minutes, easiest to link)' : mode === 'split' ? '(2 unequal parts, in the same 2 to 60 minute window)' : mode === 'delay' ? '(far from your deposit, harder to link)' : '(a random wait, so no one can match it to your deposit)'))),
       h('div', { class: 'row' }, h('span', {}, 'Hinkal fee (0.25%)'), h('span', {}, a > 0 ? `${fmtUsd(a * FEE)} USDT` : '-')),
       h('div', { class: 'row' }, h('span', {}, 'You deposit'), h('b', {}, a > 0 ? `${fmtUsd(a * (1 + FEE))} USDT` : '-')),
       ...(over ? [h('p', { class: 'tiny', style: 'color:var(--red);margin:0' }, 'That is more than this wallet holds, counting the fee.')] : []));
@@ -162,7 +178,7 @@ export async function home(node) {
   input.addEventListener('input', onAddr);
   amt.addEventListener('input', () => { amt.value = amt.value.replace(',', '.').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').replace(/^0+(?=\d)/, '').replace(/(\.\d{6})\d+$/, '$1'); refresh(); });
   go.addEventListener('click', () => {
-    sessionStorage.setItem(DRAFT, JSON.stringify({ to: checkRecipient(input.value).address, amount: amt.value }));
+    sessionStorage.setItem(DRAFT, JSON.stringify({ to: checkRecipient(input.value).address, amount: amt.value, mode, delay: delayOpt }));
     location.hash = '#/preview';
   });
 
@@ -179,12 +195,12 @@ export async function home(node) {
           fromRow,
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'to' }, 'Pay to'), chips, input, h('span', { id: 'to-help', class: 'sr' }, 'Paste the full BNB Chain address of the person you are paying.'), addrView, status),
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'amt' }, 'Amount'), h('div', { class: 'amount' }, amt, h('span', { class: 'unit' }, 'USDT')), balEl),
-          h('div', { class: 'field' }, h('span', { class: 'label' }, 'When it arrives'), timingSeg, timingNote),
+          h('div', { class: 'field' }, h('span', { class: 'label' }, 'How it pays'), modeSeg, modeNote, delayBox),
           sum, netWrap, go)),
       h('div', { class: 'stack' }, statCard(),
         h('section', { class: 'card' }, h('p', { class: 'label' }, 'How it works'),
           h('ol', { class: 'steps', style: 'margin-top:12px' },
-            [['You pay into Hinkal', 'Your wallet history shows a deposit, nothing more.'], ['Hinkal pays them later', `From its own pool, ${t.hint} later.`], ['Scammers see no payee', 'No address to copy, so no fake arrives.']]
+            [['You pay into Hinkal', 'Your wallet history shows a deposit, nothing more.'], ['Hinkal pays them later', 'From its own pool, at the time you pick.'], ['Scammers see no payee', 'No address to copy, so no fake arrives.']]
               .map(([a, b], i) => h('li', { class: 'done' }, h('span', { class: 'b', style: 'background:var(--surface);border-color:var(--line);font:600 14px var(--mono)' }, String(i + 1)), h('div', {}, h('h3', {}, a), h('p', { class: 'muted small', style: 'margin:0' }, b)))))))),
     h('section', { style: 'margin-top:28px' }, h('p', { class: 'label' }, 'Questions'), faq()),
     footer());
@@ -234,13 +250,24 @@ function sendProgress(labels) {
   };
 }
 
+// A short chime, a buzz on phones and a title change, so a landed payout is noticed.
+function ping(text) {
+  try { navigator.vibrate?.(120); } catch { /* not allowed */ }
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)(), o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; g.gain.setValueAtTime(0.0001, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.4);
+    o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.45);
+  } catch { /* no sound */ }
+  const was = document.title; document.title = `\u2713 ${text}`; setTimeout(() => { document.title = was; }, 8000);
+}
+
 // ---------- Preview ----------
 export async function preview(node) {
   const d = JSON.parse(sessionStorage.getItem(DRAFT) || '{}');
   if (!d.to || !(parseFloat(d.amount) > 0)) { location.hash = '#/pay'; return; }
   const amount = parseFloat(d.amount);
   const name = store.contactFor(d.to)?.name || 'them';
-  const t = TIMING[store.settings.timing];
+  const mode = MODES[d.mode] ? d.mode : 'standard', delayOpt = d.delay || {};
   const firstTime = !store.paidBefore(d.to);
   const confirmBox = h('input', { type: 'checkbox', id: 'sure', class: 'toggle' });
   const btn = h('button', { class: 'btn primary block' }, 'Send privately');
@@ -262,12 +289,14 @@ export async function preview(node) {
       if (bnb < ethers.parseEther('0.0003')) throw new Error('You need a little BNB (about 0.0003) to pay the network fee for the deposit.');
       pr.to(1, hinkal ? 'Signed in to Hinkal' : 'Sign in to Hinkal in your wallet (free, no gas)');
       if (!hinkal) hinkal = await connectHinkal(session.signer);
-      const completionTime = pickCompletionTime(t.min, t.max);
+      const completionTime = completionFor(mode, delayOpt);
+      const parts = mode === 'split' ? splitParts(d.amount) : null;
       const block = await head();
       pr.to(2, 'Confirm the deposit in your wallet. It may ask to approve USDT first.');
-      const res = await sendPrivately({ hinkal, recipient: d.to, amount: d.amount, token: 'USDT', completionTime });
-      pr.to(3, `Payout scheduled before ${timeOf(completionTime * 1000)}`); pr.to(4);
-      const item = store.addActivity({ id: res.scheduleId, scheduleId: res.scheduleId, depositTx: res.depositTxHash, token: 'USDT', to: d.to.toLowerCase(), from: session.address, amount, fee: amount * FEE, completionTime, created: Date.now(), startBlock: block, status: 'scheduled', justSent: true });
+      const res = await sendPrivately({ hinkal, recipient: d.to, amount: d.amount, parts, token: 'USDT', completionTime });
+      const due = completionTime ? completionTime : Math.floor(Date.now() / 1000) + 180;
+      pr.to(3, `Payout scheduled, arrives by ${timeOf(due * 1000)}`); pr.to(4);
+      const item = store.addActivity({ id: res.scheduleId, scheduleId: res.scheduleId, depositTx: res.depositTxHash, token: 'USDT', to: d.to.toLowerCase(), from: session.address, amount, fee: amount * FEE, completionTime: due, mode, parts, created: Date.now(), startBlock: block, status: 'scheduled', justSent: true });
       store.markPaid(d.to);
       sessionStorage.removeItem(DRAFT);
       flow.classList.add('done');
@@ -285,11 +314,12 @@ export async function preview(node) {
       h('a', { class: 'small muted', href: '#/pay', style: 'text-decoration:none' }, '< Edit payment'),
       h('h1', {}, 'Before you send: ', h('span', { style: 'color:var(--gold-ink)' }, 'what the world will see')),
       h('p', { class: 'lede' }, 'BNB Chain is public. Here is exactly what goes on it.'),
+      h('div', { class: 'eta-card' }, h('span', { class: 'label', style: 'margin:0' }, `${MODES[mode].label} mode`), h('b', {}, `Arrives ${etaText(mode, delayOpt)}`), h('span', { class: 'tiny muted' }, `${MODES[mode].privacy} privacy`)),
       flow,
       h('ol', { class: 'steps card reveal' },
         step(1, `You deposit ${fmtUsd(amount * (1 + FEE))} USDT`, 'your wallet  ->  Hinkal pool', h('span', { class: 'tag ink' }, 'PUBLIC'), 'Anyone can see you used Hinkal. Not who you paid.', 'done'),
         step(2, `The link between you and ${name}`, 'kept inside Hinkal', h('span', { class: 'tag gold' }, 'HIDDEN'), `No transfer from you to ${name} will ever exist.`, 'done'),
-        step(3, `Hinkal pays ${fmtUsd(amount)} USDT`, `Hinkal pool  ->  ${name}`, h('span', { class: 'tag ink' }, 'PUBLIC'), `In ${t.hint} (a random wait, so no one can match it to your deposit). The ${fmtUsd(amount * FEE)} difference is Hinkal's 0.25% fee.`, '')),
+        step(3, `Hinkal pays ${fmtUsd(amount)} USDT`, `Hinkal pool  ->  ${name}`, h('span', { class: 'tag ink' }, 'PUBLIC'), `${mode === 'split' ? 'In 2 unequal parts, ' : ''}${etaText(mode, delayOpt)} (${MODES[mode].why}). The ${fmtUsd(amount * FEE)} difference is Hinkal's 0.25% fee.`, '')),
       h('div', { class: 'card' }, h('p', { class: 'label' }, 'Paying to'), addrChunks(d.to), h('p', { class: 'tiny', style: 'margin:8px 0 0' }, h('a', { class: 'scan-link', href: addrUrl(d.to), target: '_blank', rel: 'noopener' }, h('span', { html: ICON.external }), 'Open this address on BscScan')))),
     h('div', { class: 'stack' },
       h('section', { class: 'card stack' }, h('p', { class: 'label', style: 'color:var(--red)' }, 'What could still give you away'),
@@ -322,7 +352,7 @@ export async function tracker(node, id) {
     stepsBox.replaceChildren(
       li(1, 'Deposit confirmed', `${timeOf(it.created)}`, scanLink(it.depositTx)),
       li(2, 'Inside Hinkal', `The link to ${name} is hidden`),
-      li(3, 'Payout scheduled', `At a random time before ${timeOf(it.completionTime * 1000)}`),
+      li(3, 'Payout scheduled', `${it.parts ? `2 parts (${it.parts.join(' + ')} USDT), ` : ''}arriving by ${timeOf(it.completionTime * 1000)}`),
       li(4, it.status === 'failed' ? 'Payout failed' : `Paid to ${name}`, it.payoutTx ? 'From Hinkal, not from you' : 'From Hinkal, not from you', it.payoutTx ? scanLink(it.payoutTx) : null),
       li(5, '20-minute fake watch', it.status === 'watched' ? `${it.fakes || 0} fakes of ${name} in your history` : 'Starts when the payout lands'));
   }
@@ -332,7 +362,7 @@ export async function tracker(node, id) {
     try {
       const tx = await waitForPayout(hinkal, it.scheduleId, { everyMs: 15000, onStatus: (s) => { if (s.txHash) store.updateActivity(it.id, { payoutTx: s.txHash }); } });
       store.updateActivity(it.id, { status: 'paid', payoutTx: tx.transactionHash || it.payoutTx, paidAt: Date.now() });
-      toast(`Paid to ${name}`); paint(); watch();
+      toast(`Paid to ${name}`); ping(`Paid to ${name}`); countdown.remove(); paint(); watch();
     } catch (e) {
       if (stop) return;
       if (/Hinkal reported/.test(e.message)) { store.updateActivity(it.id, { status: 'failed', error: 'Hinkal reported that this payout failed. Copy the receipt and contact Hinkal support with its schedule id.' }); paint(); }
@@ -360,13 +390,26 @@ export async function tracker(node, id) {
 
   paint();
   const showSuccess = it.justSent;
+  // Live countdown to the arrival time; pings (sound, buzz, title) when the payout lands.
+  const cdNum = h('b', { class: 'cd-num' }), cdBar = h('i');
+  const countdown = h('div', { class: 'countdown', role: 'timer', 'aria-live': 'off' },
+    h('div', { class: 'row' }, h('span', { class: 'label', style: 'margin:0' }, `${MODES[it.mode]?.label || 'Standard'} mode`), h('span', { class: 'small' }, `Arrives by ${timeOf(it.completionTime * 1000)}`)),
+    cdNum, h('div', { class: 'bar' }, cdBar), h('p', { class: 'tiny muted', style: 'margin:0' }, 'Latest time. Hinkal can pay any moment before it. We ping you when it lands.'));
+  const tick = () => {
+    const left = Math.max(0, it.completionTime * 1000 - Date.now());
+    const span = Math.max(1, it.completionTime * 1000 - it.created);
+    const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000), hh = Math.floor(m / 60);
+    cdNum.textContent = left ? (hh ? `${hh}h ${String(m % 60).padStart(2, '0')}m` : `${m}:${String(s).padStart(2, '0')}`) : 'Any moment now';
+    cdBar.style.width = `${Math.min(100, 100 * (1 - left / span))}%`;
+  };
+  tick(); const cdTimer = setInterval(tick, 1000);
   if (it.justSent) store.updateActivity(it.id, { justSent: false });
   node.append(h('div', { class: 'grid two' },
     h('div', { class: 'stack' },
       h('a', { class: 'small muted', href: '#/activity', style: 'text-decoration:none' }, '< Activity'),
       showSuccess ? h('div', { class: 'success rise', role: 'status' }, h('span', { 'aria-hidden': 'true', html: '<svg class="tick" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>' }), h('div', {}, h('b', {}, 'Deposit confirmed'), h('p', { class: 'small muted', style: 'margin:0' }, `Hinkal pays ${name} before ${timeOf(it.completionTime * 1000)}. Nothing links you to them.`))) : null,
       h('h1', {}, `${fmtUsd(it.amount)} USDT`), h('p', { class: 'lede' }, `to ${name}, privately`),
-      it.status === 'scheduled' ? h('span', { class: 'tag gold' }, `ARRIVES BY ${timeOf(it.completionTime * 1000)}`) : it.status === 'failed' ? h('span', { class: 'tag red' }, 'NEEDS YOU') : h('span', { class: 'tag green' }, 'PAID'),
+      it.status === 'scheduled' ? countdown : it.status === 'failed' ? h('span', { class: 'tag red' }, 'NEEDS YOU') : h('span', { class: 'tag green' }, 'PAID'),
       h('div', { class: 'card' }, h('div', { class: 'reveal' }, stepsBox)),
       !hinkal && it.status === 'scheduled' ? h('p', { class: 'note' }, 'Reconnect your wallet and open this page again to refresh the payout status. Your payment keeps going either way.') : null,
       it.error ? h('p', { class: 'alert small' }, it.error) : null,
@@ -393,7 +436,7 @@ export async function tracker(node, id) {
         it.payoutTx ? h('div', { class: 'row' }, h('span', {}, 'Payout'), scanLink(it.payoutTx, shortHash(it.payoutTx))) : null,
         h('div', {}, h('span', { class: 'muted' }, 'Paying to'), h('div', { style: 'margin-top:4px' }, addrChunks(it.to)))))));
   poll(); watch();
-  return () => { stop = true; };
+  return () => { stop = true; clearInterval(cdTimer); };
 }
 
 // ---------- Activity: one history of sends, fakes caught and scans ----------
@@ -657,11 +700,11 @@ export async function connectView(node) {
 
 // ---------- Settings ----------
 export async function settings(node) {
-  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Payout timing' }, Object.entries(TIMING).map(([k, v]) => h('button', { 'aria-pressed': store.settings.timing === k ? 'true' : 'false', onclick: (e) => { store.setSetting('timing', k); seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); toast(`Payout timing: ${v.hint}`); } }, v.label, h('small', {}, v.hint))));
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Default payment mode', style: 'grid-template-columns:repeat(4,1fr)' }, Object.entries(MODES).map(([k, m]) => h('button', { type: 'button', 'aria-pressed': String((store.settings.mode || 'standard') === k), onclick: (e) => { store.setSetting('mode', k); seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); toast(`Default mode: ${m.label}`); } }, m.label, h('small', {}, m.privacy))));
   const tog = (key, label) => { const t = h('input', { type: 'checkbox', class: 'toggle', checked: store.settings[key], id: key, onchange: (e) => store.setSetting(key, e.target.checked) }); return h('label', { class: 'row', for: key }, h('span', {}, label), t); };
   node.append(h('div', { class: 'grid two' },
     h('div', { class: 'stack' }, h('h1', {}, 'Settings'),
-      h('section', { class: 'card stack' }, h('p', { class: 'label' }, 'Payout timing'), seg, h('p', { class: 'tiny muted', style: 'margin:0' }, 'Longer waits make your payment harder to match by time.')),
+      h('section', { class: 'card stack' }, h('p', { class: 'label' }, 'Default payment mode'), seg, h('p', { class: 'tiny muted', style: 'margin:0' }, 'Pay opens on this mode. Longer waits and splits make a payment harder to match to your deposit.')),
       h('section', { class: 'card rows' },
         h('a', { class: 'row', href: '#/contacts', style: 'text-decoration:none;border-top:0' }, h('span', {}, 'Saved contacts'), h('span', { class: 'muted' }, `${store.contacts.length}  >`)),
         tog('warnNew', 'Warn me about first-time recipients'), tog('checkHistory', 'Check pasted addresses against my history'))),

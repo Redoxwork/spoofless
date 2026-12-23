@@ -408,3 +408,23 @@ a.pill-btn[href="#/connect"] { color: var(--ink); }
 
 .pill-btn > .bnb-mark, .pill-btn > .pill-bal { display: none; }
 @media (min-width: 700px) { .pill-btn > .bnb-mark { display: inline-flex; } .pill-btn > .pill-bal:not(:empty) { display: inline-flex; } }
+
+/* Payment modes, ETA and countdown */
+.modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 5px; border-radius: 18px; background: #ecebe5; box-shadow: inset 0 1px 2px rgba(18, 18, 16, .06); }
+.modes button { display: grid; justify-items: center; gap: 4px; padding: 10px 2px 8px; border: 0; border-radius: 14px; background: transparent; cursor: pointer; color: var(--sub); transition: background .2s, color .2s, box-shadow .2s; }
+.modes button b { font-size: 14px; color: inherit; }
+.modes button small { font: 500 11px var(--mono); }
+.modes button[aria-checked="true"] { background: #fff; color: var(--ink); box-shadow: 0 6px 16px -10px rgba(18, 18, 16, .45); }
+.pmeter { display: inline-flex; gap: 2px; align-items: flex-end; height: 12px; }
+.pmeter i { width: 4px; border-radius: 2px; background: rgba(18, 18, 16, .14); }
+.pmeter i:nth-child(1) { height: 5px; } .pmeter i:nth-child(2) { height: 8px; } .pmeter i:nth-child(3) { height: 12px; }
+.pmeter.p1 i:nth-child(1) { background: var(--red); }
+.pmeter.p2 i:nth-child(-n+2) { background: var(--gold); }
+.pmeter.p3 i { background: var(--green); }
+.eta-card { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 12px 16px; border-radius: 16px; background: #fff; box-shadow: var(--lift); }
+.eta-card b { font-size: 17px; }
+.countdown { display: grid; gap: 8px; padding: 16px; border-radius: 18px; background: linear-gradient(180deg, #fdf6df, #faefcb); box-shadow: inset 0 0 0 1px rgba(240, 185, 11, .3); }
+.countdown .cd-num { font: 800 40px/1 var(--sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.countdown .bar { height: 8px; background: rgba(18, 18, 16, .08); }
+.countdown .bar i { background: var(--gold); animation: none; transition: width 1s linear; }
+@media (max-width: 380px) { .modes button b { font-size: 13px; } }

@@ -45,31 +45,33 @@ export async function connectHinkal(signer) {
   return prepareEthersHinkal(signer);
 }
 
-export async function sendPrivately({ hinkal, recipient, amount, token = 'USDT', completionTime, onStatus = () => {} }) {
+// parts: optional list of amounts that add up to `amount` (Split mode). One deposit pays them all.
+export async function sendPrivately({ hinkal, recipient, amount, parts, token = 'USDT', completionTime, onStatus = () => {} }) {
   const check = checkRecipient(recipient);
   if (!check.ok) throw new Error(check.reason);
   const t = TOKENS[token];
   if (!t) throw new Error(`Unsupported token ${token}`);
-  const units = ethers.parseUnits(String(amount), t.decimals);
-  if (units <= 0n) throw new Error('Amount must be more than zero.');
+  const list = (parts && parts.length ? parts : [amount]).map((a) => ethers.parseUnits(String(a), t.decimals));
+  if (list.some((u) => u <= 0n)) throw new Error('Amount must be more than zero.');
 
   onStatus({ step: 'deposit', text: 'Confirm the deposit in your wallet' });
   const { depositTxHash, scheduleId } = await hinkal.depositAndWithdraw(
-    BNB_CHAIN_ID, t.address, [units], [check.address], completionTime,
+    BNB_CHAIN_ID, t.address, list, list.map(() => check.address), completionTime,
   );
   onStatus({ step: 'scheduled', depositTxHash, scheduleId, completionTime });
   return { depositTxHash, scheduleId };
 }
 
+// Waits until every payout in the schedule is done (Split has two). Returns them all.
 export async function waitForPayout(hinkal, scheduleId, { everyMs = 15000, onStatus = () => {}, signal } = {}) {
   for (;;) {
     if (signal?.aborted) throw new Error('Stopped watching');
     const res = await hinkal.checkSendTransactionStatus(scheduleId);
-    const tx = res.transactions?.[0];
-    if (tx) {
-      onStatus({ step: 'payout', status: tx.status, txHash: tx.transactionHash || null });
-      if (DONE.has(tx.status)) return tx;
-      if (FAILED.has(tx.status)) throw new Error(`Hinkal reported ${tx.status}`);
+    const txs = res.transactions || [];
+    if (txs.length) {
+      onStatus({ step: 'payout', statuses: txs.map((x) => x.status), txHashes: txs.map((x) => x.transactionHash).filter(Boolean), txHash: txs.find((x) => x.transactionHash)?.transactionHash || null });
+      if (txs.some((x) => FAILED.has(x.status))) throw new Error(`Hinkal reported ${txs.find((x) => FAILED.has(x.status)).status}`);
+      if (txs.every((x) => DONE.has(x.status))) return Object.assign(txs[0], { all: txs });
     }
     await new Promise((r) => setTimeout(r, everyMs));
   }
