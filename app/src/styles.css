@@ -198,3 +198,5 @@ main:focus { outline: none; }
 .meter .m-word { white-space: nowrap; }
 @media (max-width: 699px) { .topbar .meter .m-bnb { display: none; } .topbar .wallet-chip { white-space: nowrap; } .topbar .chip-net { display: none; } }
 .card.steps, ol.steps.card { padding: 20px 20px 8px; }
+
+.tag { white-space: nowrap; }

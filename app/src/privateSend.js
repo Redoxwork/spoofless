@@ -22,7 +22,7 @@ const FAILED = new Set(['failed', 'deposit_failed']);
 
 export function checkRecipient(input) {
   const addr = String(input || '').trim();
-  if (!ethers.isAddress(addr)) return { ok: false, reason: 'That is not a BNB Chain address.' };
+  if (!ethers.isAddress(addr)) return { ok: false, reason: /^0x[0-9a-fA-F]{40}$/.test(addr) ? 'The capital letters in this address do not check out. Copy it again from the person.' : 'That is not a BNB Chain address. It should start with 0x and have 40 more letters and numbers.' };
   if (addr.toLowerCase() === ethers.ZeroAddress) return { ok: false, reason: 'That is the zero address.' };
   if (addr.toLowerCase() === HINKAL_POOL.toLowerCase()) return { ok: false, reason: 'That is Hinkal\'s pool. Paste the person you want to pay.' };
   return { ok: true, address: ethers.getAddress(addr) };
@@ -40,6 +40,7 @@ export async function connectHinkal(signer) {
   const net = await signer.provider.getNetwork();
   if (Number(net.chainId) !== BNB_CHAIN_ID) throw new Error('Switch your wallet to BNB Chain first.');
   // Signs Hinkal's login message once to derive the private account keys.
+  if (import.meta.env.VITE_OFFLINE === '1') throw new Error('Sending needs the live app with your wallet.');
   const { prepareEthersHinkal } = await import('@hinkal/common/providers/prepareEthersHinkal');
   return prepareEthersHinkal(signer);
 }
@@ -72,4 +73,12 @@ export async function waitForPayout(hinkal, scheduleId, { everyMs = 15000, onSta
     }
     await new Promise((r) => setTimeout(r, everyMs));
   }
+}
+
+// If a payout fails after the deposit, the money can sit in the user's Hinkal
+// balance. This sends what is stuck back to an address the user picks
+// (their own wallet). Untested on mainnet until the first tiny send.
+export async function recoverStuck(hinkal, token, toAddress) {
+  const t = TOKENS[token];
+  return hinkal.withdrawStuckUtxos(BNB_CHAIN_ID, t.address, toAddress);
 }

@@ -3,7 +3,7 @@ import { h, $, ICON, LOGO, addrChunks, scanLink, txUrl, addrUrl, shortHash, fmtU
 import { store, TIMING } from './store.js';
 import { session, wallets, deepLinks, connect, switchToBnb, explain, disconnect } from './wallet.js';
 import { checkPasted, scanWallet, fakesSince, tokenBalance, bnbBalance, networkMeter, head, USDT, lookalike } from './chain.js';
-import { checkRecipient, connectHinkal, pickCompletionTime, sendPrivately, waitForPayout } from './privateSend.js';
+import { checkRecipient, connectHinkal, pickCompletionTime, sendPrivately, waitForPayout, recoverStuck } from './privateSend.js';
 import proofData from './data/proof.json';
 
 const P = proofData.public, HK = proofData.hinkal;
@@ -104,6 +104,7 @@ export async function home(node) {
     if (r.ok) addrView.replaceChildren(h('p', { class: 'label', style: 'margin-bottom:4px' }, store.contactFor(v)?.name || 'Full address, never shortened'), addrChunks(r.address));
     else if (v) status.replaceChildren(h('p', { class: 'tiny', style: 'color:var(--red)' }, r.reason));
     refresh();
+    if (r.ok && session.address && r.address.toLowerCase() === session.address) { status.replaceChildren(h('p', { class: 'note', html: `${ICON.warn}<span>That is your own wallet. Paste the address of the person you are paying.</span>` })); addrView.hidden = true; go.disabled = true; return; }
     if (!r.ok || !session.address || !store.settings.checkHistory) {
       if (r.ok && !store.paidBefore(v) && store.settings.warnNew) status.replaceChildren(h('p', { class: 'note', html: `${ICON.warn}<span>First time paying this address from Spoofless. Check it with the person another way before a big payment.</span>` }));
       return;
@@ -116,6 +117,7 @@ export async function home(node) {
         if (input.value.trim() !== v) return;
         if (check.status === 'fake') {
           input.classList.add('bad');
+          if (!store.events.some((e) => e.type === 'fake' && e.pasted === r.address.toLowerCase() && Date.now() - e.at < 60000)) store.addEvent({ type: 'fake', pasted: r.address.toLowerCase(), real: check.real, plantedTx: check.planted?.tx || null });
           status.replaceChildren(fakeAlert(check, r.address, (real) => { input.value = real; onAddr(); }));
         } else if (check.status === 'known') {
           status.replaceChildren(h('p', { class: 'note', html: `${ICON.check}<span>You paid this exact address before. It matches your history.</span>` }));
@@ -130,7 +132,7 @@ export async function home(node) {
   }
 
   input.addEventListener('input', onAddr);
-  amt.addEventListener('input', () => { amt.value = amt.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'); refresh(); });
+  amt.addEventListener('input', () => { amt.value = amt.value.replace(',', '.').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').replace(/^0+(?=\d)/, '').replace(/(\.\d{6})\d+$/, '$1'); refresh(); });
   go.addEventListener('click', () => {
     sessionStorage.setItem(DRAFT, JSON.stringify({ to: checkRecipient(input.value).address, amount: amt.value }));
     location.hash = '#/preview';
@@ -201,7 +203,7 @@ export async function preview(node) {
       const block = await head();
       msg.replaceChildren(h('p', { class: 'note' }, 'Confirm the deposit in your wallet. It may ask you to approve USDT first.'));
       const res = await sendPrivately({ hinkal, recipient: d.to, amount: d.amount, token: 'USDT', completionTime });
-      const item = store.addActivity({ id: res.scheduleId, scheduleId: res.scheduleId, depositTx: res.depositTxHash, to: d.to.toLowerCase(), from: session.address, amount, fee: amount * FEE, completionTime, created: Date.now(), startBlock: block, status: 'scheduled' });
+      const item = store.addActivity({ id: res.scheduleId, scheduleId: res.scheduleId, depositTx: res.depositTxHash, token: 'USDT', to: d.to.toLowerCase(), from: session.address, amount, fee: amount * FEE, completionTime, created: Date.now(), startBlock: block, status: 'scheduled' });
       store.markPaid(d.to);
       sessionStorage.removeItem(DRAFT);
       toast('Deposit sent. Payout scheduled.');
@@ -297,7 +299,20 @@ export async function tracker(node, id) {
       it.status === 'scheduled' ? h('span', { class: 'tag gold' }, `ARRIVES BY ${timeOf(it.completionTime * 1000)}`) : it.status === 'failed' ? h('span', { class: 'tag red' }, 'NEEDS YOU') : h('span', { class: 'tag green' }, 'PAID'),
       h('div', { class: 'card' }, stepsBox),
       !hinkal && it.status === 'scheduled' ? h('p', { class: 'note' }, 'Reconnect your wallet and open this page again to refresh the payout status. Your payment keeps going either way.') : null,
-      it.error ? h('p', { class: 'alert small' }, it.error) : null),
+      it.error ? h('p', { class: 'alert small' }, it.error) : null,
+      it.status === 'failed' ? h('section', { class: 'card stack' }, h('h3', {}, 'Get the money back to your wallet'),
+        h('p', { class: 'small muted', style: 'margin:0' }, 'If the payout failed after your deposit, the money waits in your Hinkal balance. This sends it back to your own wallet. Your wallet asks you to confirm.'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: async (e) => {
+          const b = e.currentTarget; b.disabled = true;
+          try {
+            await ensureConnected();
+            if (!hinkal) hinkal = await connectHinkal(session.signer);
+            const txs = await recoverStuck(hinkal, it.token || 'USDT', session.address);
+            if (!txs.length) { toast('Nothing is stuck in your Hinkal balance for this token.'); b.disabled = false; return; }
+            store.updateActivity(it.id, { recoverTx: txs[0] }); toast('Sent back to your wallet'); location.reload();
+          } catch (err) { toast(explain(err), 'bad'); b.disabled = false; }
+        } }, 'Send it back to my wallet'),
+        it.recoverTx ? scanLink(it.recoverTx, 'Refund on BscScan') : null) : null),
     h('div', { class: 'stack' }, watchBox,
       h('section', { class: 'card stack' }, h('h3', {}, `Tell ${name} it is coming`), h('p', { class: 'small muted', style: 'margin:0' }, 'Copies a short message with the amount and arrival time. It never includes your wallet.'),
         h('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr' }, h('button', { class: 'btn primary', onclick: share }, 'Copy message'), h('button', { class: 'btn ghost', onclick: receipt }, 'Copy receipt'))),
@@ -311,28 +326,108 @@ export async function tracker(node, id) {
   return () => { stop = true; };
 }
 
-// ---------- Activity ----------
+// ---------- Activity: one history of sends, fakes caught and scans ----------
+const STATUS = { scheduled: ['SCHEDULED', 'gold', 'Scheduled'], paid: ['PAID', 'green', 'Paid'], watched: ['PAID', 'green', 'Paid'], failed: ['NEEDS YOU', 'red', 'Needs you'] };
+const shortA = (a) => `${a.slice(0, 6)} ... ${a.slice(-4)}`;
+const nameOf = (a) => store.contactFor(a)?.name || shortA(a);
+
+function historyRows() {
+  const sends = store.activity.map((x) => ({
+    kind: 'send', id: x.id, at: x.created, status: ['paid', 'watched'].includes(x.status) ? 'paid' : x.status, token: x.token || 'USDT', amount: x.amount,
+    who: x.to, tx: x.payoutTx || x.depositTx, href: `#/track/${encodeURIComponent(x.id)}`, raw: x,
+    title: `${fmtUsd(x.amount)} ${x.token || 'USDT'} to ${nameOf(x.to)}`,
+    sub: x.status === 'scheduled' ? `Arrives by ${timeOf(x.completionTime * 1000)}` : ['paid', 'watched'].includes(x.status) ? `${x.fakes || 0} fakes in the 20-minute watch` : 'Payout needs you',
+    search: [x.to, x.depositTx, x.payoutTx, x.scheduleId, x.amount, nameOf(x.to)].join(' '),
+  }));
+  const events = store.events.map((e) => e.type === 'fake' ? ({
+    kind: 'fake', id: e.id, at: e.at, status: 'caught', token: e.token || 'USDT', amount: null, who: e.real, tx: e.plantedTx || null, href: `#/pay`,
+    title: `Fake of ${nameOf(e.real)} stopped`, sub: `You pasted ${shortA(e.pasted)}`, search: [e.real, e.pasted, e.plantedTx, nameOf(e.real)].join(' '),
+  }) : ({
+    kind: 'scan', id: e.id, at: e.at, status: 'scan', token: null, amount: null, who: e.wallet, tx: null, href: `#/scan/${e.wallet}`,
+    title: `Scanned ${nameOf(e.wallet)}`, sub: `${e.payments} payment${e.payments === 1 ? '' : 's'}, ${e.fakes} fake${e.fakes === 1 ? '' : 's'}`, search: [e.wallet, nameOf(e.wallet)].join(' '),
+  }));
+  return [...sends, ...events].sort((a, b) => b.at - a.at);
+}
+
+const csvCell = (v) => { const t = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+function exportCsv(rows) {
+  const head = ['date', 'type', 'status', 'amount', 'token', 'address', 'contact', 'deposit_tx', 'payout_tx', 'hinkal_schedule', 'fakes'];
+  const lines = rows.map((r) => [new Date(r.at).toISOString(), r.kind, r.status, r.amount ?? '', r.token ?? '', r.who, store.contactFor(r.who)?.name || '',
+    r.raw?.depositTx || '', r.raw?.payoutTx || r.tx || '', r.raw?.scheduleId || '', r.raw?.fakes ?? ''].map(csvCell).join(','));
+  const blob = new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: `spoofless-history-${new Date().toISOString().slice(0, 10)}.csv` });
+  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast(`Exported ${rows.length} row${rows.length === 1 ? '' : 's'}`);
+}
+
 export async function activity(node) {
-  let filter = 'all';
-  const list = h('div', { class: 'list' });
-  const tags = { scheduled: ['SCHEDULED', 'gold'], paid: ['PAID', 'green'], watched: ['PAID', 'green'], failed: ['NEEDS YOU', 'red'] };
+  const all = historyRows();
+  const F = { kind: 'all', status: 'any', token: 'any', who: 'any', from: '', to: '', q: '' };
+  const list = h('div', { class: 'list', 'aria-live': 'polite' });
+  const count = h('span', { class: 'small muted' });
+  const clear = h('button', { class: 'linkbtn', type: 'button', hidden: true }, 'Clear filters');
+  const sel = (key, label, opts) => h('label', { class: 'field', style: 'gap:4px' }, h('span', { class: 'label' }, label),
+    h('select', { class: 'input', style: 'font-family:var(--sans);padding:10px 12px', 'data-f': key, onchange: (e) => { F[key] = e.target.value; paint(); } }, opts.map(([v, l]) => h('option', { value: v }, l))));
+  const date = (key, label) => h('label', { class: 'field', style: 'gap:4px' }, h('span', { class: 'label' }, label),
+    h('input', { class: 'input', type: 'date', style: 'font-family:var(--sans);padding:10px 12px', 'data-f': key, onchange: (e) => { F[key] = e.target.value; paint(); } }));
+  const search = h('input', { class: 'input', type: 'search', placeholder: 'Search name, address, amount or tx', style: 'font-family:var(--sans)', 'aria-label': 'Search history',
+    oninput: (e) => { F.q = e.target.value.trim().toLowerCase(); paint(); } });
+  const people = [...new Set(all.map((r) => r.who))];
+  const kinds = [['all', 'All'], ['send', 'Private sends'], ['fake', 'Fakes caught'], ['scan', 'Scans']];
+  const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Type' }, kinds.map(([k, l]) => h('button', { class: 'chip', type: 'button', 'data-k': k, 'aria-pressed': String(k === 'all'), onclick: () => { F.kind = k; paint(); } }, l)));
+  const more = h('details', { class: 'card', style: 'padding:14px 16px' }, h('summary', { style: 'cursor:pointer;font-weight:600' }, 'More filters'),
+    h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:12px' },
+      sel('status', 'Status', [['any', 'Any status'], ['scheduled', 'Scheduled'], ['paid', 'Paid'], ['failed', 'Needs you']]),
+      sel('token', 'Token', [['any', 'Any token'], ['USDT', 'USDT'], ['USDC', 'USDC']]),
+      sel('who', 'Contact or address', [['any', 'Anyone'], ...people.map((a) => [a, nameOf(a)])]),
+      date('from', 'From'), date('to', 'To')));
+
+  const match = (r) => {
+    if (F.kind !== 'all' && r.kind !== F.kind) return false;
+    if (F.status !== 'any' && (r.kind !== 'send' || r.status !== F.status)) return false;
+    if (F.token !== 'any' && r.token !== F.token) return false;
+    if (F.who !== 'any' && r.who !== F.who) return false;
+    if (F.from && r.at < new Date(`${F.from}T00:00:00`).getTime()) return false;
+    if (F.to && r.at > new Date(`${F.to}T23:59:59.999`).getTime()) return false;
+    if (F.q && !r.search.toLowerCase().includes(F.q) && !r.title.toLowerCase().includes(F.q)) return false;
+    return true;
+  };
+  const active = () => F.kind !== 'all' || F.status !== 'any' || F.token !== 'any' || F.who !== 'any' || F.from || F.to || F.q;
+  clear.addEventListener('click', () => {
+    Object.assign(F, { kind: 'all', status: 'any', token: 'any', who: 'any', from: '', to: '', q: '' });
+    search.value = ''; node.querySelectorAll('[data-f]').forEach((el) => { el.value = el.tagName === 'SELECT' ? el.options[0].value : ''; }); paint();
+  });
+
+  function row(r) {
+    const tag = r.kind === 'send' ? STATUS[r.raw.status] : r.kind === 'fake' ? ['FAKE STOPPED', 'red'] : ['SCAN', 'ink'];
+    return h('a', { class: 'item', href: r.href },
+      h('div', { class: 'row' }, h('h3', {}, r.title), h('span', { class: `tag ${tag[1]}` }, tag[0])),
+      h('div', { class: 'row small muted' }, h('span', {}, r.sub), h('span', {}, `${dateOf(r.at)}, ${timeOf(r.at)}`)),
+      r.tx ? h('div', { class: 'row' }, h('span'), h('span', { class: 'scan-link', role: 'link', tabindex: '0', onclick: (e) => { e.preventDefault(); window.open(txUrl(r.tx), '_blank', 'noopener'); } }, h('span', { html: ICON.external }), 'BscScan')) : null);
+  }
+
   function paint() {
-    const items = store.activity.filter((x) => filter === 'all' || (filter === 'paid' ? ['paid', 'watched'].includes(x.status) : filter === 'needs' ? x.status === 'failed' : x.status === filter));
-    if (!store.activity.length) {
-      list.replaceChildren(h('div', { class: 'card', style: 'text-align:center;padding:36px 20px' }, h('h2', {}, 'No private payments yet'), h('p', { class: 'muted' }, 'Your first one takes about a minute.'), h('a', { class: 'btn primary', href: '#/pay' }, 'Pay someone')));
+    chips.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.k === F.kind)));
+    const rows = all.filter(match);
+    clear.hidden = !active();
+    count.textContent = all.length ? `${rows.length} of ${all.length}` : '';
+    if (!all.length) {
+      list.replaceChildren(h('div', { class: 'card', style: 'text-align:center;padding:36px 20px' }, h('h2', {}, 'Nothing here yet'),
+        h('p', { class: 'muted' }, 'Private sends, fakes Spoofless stops and wallets you scan all show up here.'),
+        h('div', { class: 'row', style: 'justify-content:center' }, h('a', { class: 'btn primary', href: '#/pay' }, 'Pay someone'), h('a', { class: 'btn ghost', href: '#/scan' }, 'Scan a wallet'))));
       return;
     }
-    list.replaceChildren(...(items.length ? items.map((x) => {
-      const [label, cls] = tags[x.status] || ['', 'ink'];
-      return h('a', { class: 'item', href: `#/track/${encodeURIComponent(x.id)}` },
-        h('div', { class: 'row' }, h('h3', {}, store.contactFor(x.to)?.name || `${x.to.slice(0, 6)} ... ${x.to.slice(-4)}`), h('b', {}, `${fmtUsd(x.amount)} USDT`)),
-        h('div', { class: 'row small muted' }, h('span', {}, x.status === 'scheduled' ? `Arrives by ${timeOf(x.completionTime * 1000)}` : `${dateOf(x.created)}, ${timeOf(x.created)}`),
-          h('span', {}, x.status === 'watched' || x.status === 'paid' ? `${x.fakes || 0} fakes in 20 min` : '')),
-        h('div', { class: 'row' }, h('span', { class: `tag ${cls}` }, label), h('span', { class: 'scan-link', onclick: (e) => { e.preventDefault(); window.open(txUrl(x.payoutTx || x.depositTx), '_blank', 'noopener'); } }, h('span', { html: ICON.external }), 'BscScan')));
-    }) : [h('p', { class: 'muted' }, 'Nothing here yet.')]));
+    const what = { all: 'history', send: 'private sends', fake: 'fakes caught', scan: 'scans' }[F.kind];
+    list.replaceChildren(...(rows.length ? rows.slice(0, 200).map(row) : [h('div', { class: 'card', style: 'text-align:center;padding:28px 20px' },
+      h('h3', {}, `No ${what} match these filters`), h('p', { class: 'muted small' }, F.kind === 'fake' && !store.events.some((e) => e.type === 'fake') ? 'When Spoofless stops a fake you pasted, it is listed here.' : 'Try a wider date range or clear the filters.'),
+      h('button', { class: 'btn quiet', type: 'button', onclick: () => clear.click() }, 'Clear filters'))]));
+    exp.disabled = !rows.length; exp._rows = rows;
   }
-  const chips = h('div', { class: 'chips' }, [['all', 'All'], ['scheduled', 'Scheduled'], ['paid', 'Paid'], ['needs', 'Needs you']].map(([k, l]) => h('button', { class: 'chip', 'aria-pressed': k === filter ? 'true' : 'false', onclick: (e) => { filter = k; chips.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); paint(); } }, l)));
-  node.append(h('h1', {}, 'Activity'), chips, h('div', { style: 'height:14px' }), list,
+  const exp = h('button', { class: 'btn ghost', type: 'button', onclick: () => exportCsv(exp._rows || []) }, 'Export CSV');
+
+  node.append(
+    h('div', { class: 'row', style: 'flex-wrap:wrap;align-items:flex-end' }, h('h1', { style: 'margin:0' }, 'Activity'), exp),
+    h('div', { class: 'stack', style: 'margin-top:14px' }, search, chips, more, h('div', { class: 'row' }, count, clear), list),
     h('p', { class: 'tiny muted', style: 'text-align:center;margin-top:18px' }, 'Only you see this list. It lives in this browser, not on a Spoofless server. We do not run one.'));
   paint();
 }
@@ -376,6 +471,7 @@ export async function scan(node, addr) {
     out.replaceChildren(h('div', { class: 'card stack' }, h('p', { class: 'muted small', style: 'margin:0' }, 'Reading this wallet from BNB Chain...'), bar, h('div', { class: 'skeleton', style: 'height:220px' })));
     try {
       const res = await scanWallet(r.address, { hours: Number(hours.value), onProgress: (p) => { bar.firstChild.style.transform = `scaleX(${p})`; } });
+      store.addEvent({ type: 'scan', wallet: res.wallet, payments: res.payments.length, fakes: res.payments.reduce((n, p) => n + p.fakes.length, 0) });
       showScan(out, res);
     } catch (e) { out.replaceChildren(h('p', { class: 'alert' }, 'Could not read BNB Chain right now. The public data servers may be busy. Try again in a minute, or pick a shorter time.')); }
   };

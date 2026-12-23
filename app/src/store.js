@@ -1,6 +1,6 @@
 // Everything personal stays in this browser (localStorage). No server, no analytics.
 const KEY = 'spoofless.v1';
-const blank = { contacts: [], activity: [], settings: { timing: 'normal', warnNew: true, checkHistory: true } };
+const blank = { contacts: [], activity: [], events: [], settings: { timing: 'normal', warnNew: true, checkHistory: true } };
 
 function load() {
   try { return { ...blank, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return structuredClone(blank); }
@@ -29,6 +29,9 @@ export const store = {
   get activity() { return state.activity; },
   addActivity(item) { state.activity.unshift(item); save(); return item; },
   updateActivity(id, patch) { const it = state.activity.find((x) => x.id === id); if (it) Object.assign(it, patch); save(); return it; },
+  // Scans and fakes caught, kept next to payments so Activity is one history.
+  get events() { return state.events || (state.events = []); },
+  addEvent(e) { this.events.unshift({ id: `${e.type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, at: Date.now(), ...e }); state.events = this.events.slice(0, 300); save(); },
   findActivity(id) { return state.activity.find((x) => x.id === id); },
   paidBefore(address) {
     const a = String(address).toLowerCase();

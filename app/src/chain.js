@@ -1,6 +1,8 @@
 // Read-only BNB Chain access from the browser: balances, history, fakes, network load.
 // Uses public RPC endpoints (override at build time with VITE_BSC_RPCS). No keys here.
 import { ethers } from 'ethers';
+import { lookalike } from './lookalike.js';
+import { OFFLINE, offlineError, savedScan, savedCheck } from './snapshot.js';
 
 const ENV = (import.meta.env && import.meta.env.VITE_BSC_RPCS) || '';
 export const RPCS = (ENV ? ENV.split(',') : [
@@ -21,6 +23,7 @@ const dead = new Set();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function call(method, params, tries = 6) {
+  if (OFFLINE) throw offlineError();
   let last;
   for (let i = 0; i < tries; i++) {
     const live = RPCS.filter((u) => !dead.has(u));
@@ -69,7 +72,7 @@ export function parse(l) {
   return { token: l.address.toLowerCase(), from: unpad(l.topics[1]), to: unpad(l.topics[2]), value, block: Number(BigInt(l.blockNumber)), tx: l.transactionHash };
 }
 
-export const lookalike = (a, b) => a !== b && a.slice(2, 6) === b.slice(2, 6) && a.slice(-4) === b.slice(-4);
+export { lookalike };
 export const usd = (v) => Number(v / 10n ** 12n) / 1e6;
 export function kindOf(t, victim) {
   if (!REAL.has(t.token)) return 'fake token';
@@ -110,6 +113,7 @@ export async function networkMeter() {
 // Looks at the wallet's own recent payments (no blocklist), so it also
 // catches fakes that nobody has reported yet.
 export async function checkPasted(wallet, pasted, { hours = 72, onProgress } = {}) {
+  if (OFFLINE) return savedCheck(wallet, pasted);
   const w = wallet.toLowerCase(), x = pasted.toLowerCase();
   const spb = await secondsPerBlock();
   const to = await head();
@@ -130,6 +134,7 @@ export async function checkPasted(wallet, pasted, { hours = 72, onProgress } = {
 
 // ---- Scan any wallet: its recent payments and the fakes that followed ----
 export async function scanWallet(addr, { hours = 24, windowMin = 20, onProgress } = {}) {
+  if (OFFLINE) return savedScan(addr);
   const w = addr.toLowerCase();
   const spb = await secondsPerBlock();
   const to = await head();
