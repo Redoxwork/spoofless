@@ -176,7 +176,7 @@ async function main() {
       publicRows.push({
         payer: c.from, payee: c.to, token: c.token === USDT ? 'USDT' : 'USDC', amount: c.amount,
         block: c.block, tx: c.tx, fakes: hits.length,
-        first_fake_sec: hits[0]?.sec ?? null, first_fake_kind: hits[0]?.kind ?? null, first_fake_tx: hits[0]?.tx ?? null,
+        first_fake_sec: hits[0]?.sec ?? null, first_fake_kind: hits[0]?.kind ?? null, first_fake_tx: hits[0]?.tx ?? null, first_fake: hits[0]?.fake ?? null,
         kinds: [...new Set(hits.map((h) => h.kind))].join('|'),
       });
     }
@@ -276,7 +276,7 @@ async function main() {
       quartile_seconds_to_first_fake: secs.length ? [quant(secs, 0.25), quant(secs, 0.75)] : null,
       median_amount_usd: median(publicRows.map((r) => r.amount)),
       first_fake_kinds: kinds,
-      examples: hit.slice(0, 5).map((r) => ({ payment_tx: r.tx, first_fake_tx: r.first_fake_tx, kind: r.first_fake_kind, seconds: r.first_fake_sec })),
+      examples: hit.slice(0, 12).map((r) => ({ payer: r.payer, payee: r.payee, fake: r.first_fake, amount: r.amount, token: r.token, payment_tx: r.tx, first_fake_tx: r.first_fake_tx, kind: r.first_fake_kind, seconds: r.first_fake_sec })),
     },
     hinkal: {
       pool: HINKAL,
