@@ -324,6 +324,7 @@ export async function preview(node) {
     h('div', { class: 'stack' },
       h('section', { class: 'card stack' }, h('p', { class: 'label', style: 'color:var(--red)' }, 'What could still give you away'),
         h('div', {}, h('h3', {}, 'Same amount, same minute'), h('p', { class: 'small muted', style: 'margin:0' }, `The random delay covers this. In ${HK.lookback_days} days, ${HK.payouts_with_one_matching_deposit} of ${HK.payouts_matched_to_a_deposit} Hinkal payouts on BNB were easy to match, mostly because they went out within minutes.`)),
+        h('div', {}, h('h3', {}, 'A small crowd'), h('p', { class: 'small muted', style: 'margin:0' }, `Hinkal's BNB pool had ${HK.deposits} deposits in ${HK.lookback_days} days, about ${Math.round(HK.deposits / HK.lookback_days)} a day. With few people paying at once, a longer wait or a split helps more.`)),
         h('div', {}, h('h3', {}, `Paying ${name} in public too`), h('p', { class: 'small muted', style: 'margin:0' }, 'One public payment to the same person brings the fakes back.')),
         h('div', {}, h('h3', {}, 'Fakes of the Hinkal pool'), h('p', { class: 'small muted', style: 'margin:0' }, `Seen for ${HK.depositors_sent_fakes_of_hinkal} of ${HK.deposits} depositors. Spoofless never asks you to paste the pool address.`))),
       h('div', { 'data-meterline': '' }, meterLine(window.__meter)),
