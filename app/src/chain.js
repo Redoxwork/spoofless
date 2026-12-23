@@ -9,6 +9,9 @@ export const RPCS = (ENV ? ENV.split(',') : [
   'https://bsc-rpc.publicnode.com',
   'https://bsc.drpc.org',
   'https://bsc-dataseed.bnbchain.org',
+  'https://bsc.meowrpc.com',
+  'https://1rpc.io/bnb',
+  'https://bsc-mainnet.public.blastapi.io',
 ]).map((s) => s.trim()).filter(Boolean);
 
 export const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
@@ -25,7 +28,10 @@ const RANGE_RE = /range|too many|10000|too large|too wide|max(imum)? ?block|bloc
 const noLogs = new Set();
 // Last answer from each server, so a failed scan can say which server said what.
 const lastSaid = new Map();
-const host = (u) => { try { return new URL(u).hostname.replace(/^bsc[-.]?/, '').split('.')[0]; } catch { return u; } };
+const host = (u) => { try { const p = new URL(u).hostname.split('.'); return p[p.length - 2]; } catch { return u; } };
+// Free servers keep only recent blocks for log searches: the oldest block each one refused as "archive".
+const tooOld = new Map();
+const ARCHIVE_RE = /archive|pruned|missing trie|history.*(not|un)available/i;
 export const serverReport = () => RPCS.map((u) => `${host(u)}: ${lastSaid.get(u) || 'no answer yet'}`).join('; ');
 // The biggest block span that worked this visit. Public servers differ (some allow 50,000, some 5,000).
 let spanCap = Infinity;
@@ -41,6 +47,8 @@ async function call(method, params, tries = 6) {
   for (let i = 0; i < tries; i++) {
     let live = RPCS.filter((u) => !dead.has(u));
     if (method === 'eth_getLogs' && live.some((u) => !noLogs.has(u))) live = live.filter((u) => !noLogs.has(u));
+    const from = method === 'eth_getLogs' ? Number(params[0]?.fromBlock) : NaN;
+    if (from && live.some((u) => !(from <= (tooOld.get(u) || 0)))) live = live.filter((u) => !(from <= (tooOld.get(u) || 0)));
     if (!live.length) { dead.clear(); }
     const url = (live.length ? live : RPCS)[cur++ % (live.length || RPCS.length)];
     try {
@@ -50,7 +58,10 @@ async function call(method, params, tries = 6) {
         let body = '';
         try { body = (await res.text()).replace(/\s+/g, ' ').slice(0, 140); } catch {}
         // Some servers answer a too-wide log search with a 4xx and the reason in the body: split, don't give up on them.
+        if (method === 'eth_getLogs' && ARCHIVE_RE.test(body)) { tooOld.set(url, Math.max(tooOld.get(url) || 0, from)); throw new Error(`too old for this server: ${body}`); }
         if (method === 'eth_getLogs' && RANGE_RE.test(body)) throw new Error(`range: ${body}`);
+        // A 5xx on a wide log search is often the server giving up on the size: try a narrower one.
+        if (method === 'eth_getLogs' && res.status >= 500 && Number(params[0].toBlock) - from > 5000) throw new Error(`range (server gave up): HTTP ${res.status}`);
         if (res.status === 403) dead.add(url); else failed(url);
         throw new Error(`HTTP ${res.status}${body ? ' ' + body : ''}`);
       }
@@ -59,6 +70,7 @@ async function call(method, params, tries = 6) {
         const msg = out.error.message || 'rpc error';
         lastSaid.set(url, `${method.replace('eth_', '')} ${String(msg).slice(0, 60)}`);
         // A refusal that isn't about the block range: this server won't do log searches, try another.
+        if (method === 'eth_getLogs' && ARCHIVE_RE.test(msg)) { tooOld.set(url, Math.max(tooOld.get(url) || 0, from)); throw new Error(`too old for this server: ${msg}`); }
         if (method === 'eth_getLogs' && !RANGE_RE.test(msg)) noLogs.add(url);
         throw new Error(msg);
       }
