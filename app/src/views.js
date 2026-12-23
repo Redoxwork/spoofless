@@ -89,7 +89,7 @@ export async function home(node) {
   const netWrap = h('div', { 'data-meterline': '', hidden: true }, meterLine(window.__meter));
   const t = TIMING[store.settings.timing];
   const timingNote = h('p', { class: 'tiny muted', style: 'margin:6px 0 0' });
-  const notes = { quick: 'Fastest, but easier to match to your deposit by time.', normal: 'A good balance. Hard to match by time.', quiet: 'Slowest and hardest to match. Good for larger amounts.' };
+  const notes = { quick: 'Fastest, but easier to match to your deposit by time.', normal: 'The default. A random wait up to an hour.', quiet: 'Hardest to match by time. Good for larger amounts.' };
   const timingSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'When it arrives' }, Object.entries(TIMING).map(([k, x]) => h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(store.settings.timing === k),
     onclick: () => { store.setSetting('timing', k); timingSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === k))); timingNote.textContent = notes[k]; refresh(); } }, x.label, h('small', {}, x.hint))));
   timingNote.textContent = notes[store.settings.timing];
@@ -116,7 +116,7 @@ export async function home(node) {
     netWrap.hidden = !(checkRecipient(input.value).ok && a > 0);
     go.disabled = !ok || over;
     sum.replaceChildren(
-      h('div', { class: 'row' }, h('span', {}, 'Arrives'), h('span', {}, `${TIMING[store.settings.timing].hint}, at a random time`)),
+      h('div', { class: 'row', style: 'align-items:flex-start' }, h('span', {}, 'Arrives'), h('span', { style: 'text-align:right' }, `In ${TIMING[store.settings.timing].hint}`, h('br'), h('span', { class: 'tiny muted' }, '(a random wait, so no one can match your payment to your deposit)'))),
       h('div', { class: 'row' }, h('span', {}, 'Hinkal fee (0.25%)'), h('span', {}, a > 0 ? `${fmtUsd(a * FEE)} USDT` : '-')),
       h('div', { class: 'row' }, h('span', {}, 'You deposit'), h('b', {}, a > 0 ? `${fmtUsd(a * (1 + FEE))} USDT` : '-')),
       ...(over ? [h('p', { class: 'tiny', style: 'color:var(--red);margin:0' }, 'That is more than this wallet holds, counting the fee.')] : []));
@@ -289,7 +289,7 @@ export async function preview(node) {
       h('ol', { class: 'steps card reveal' },
         step(1, `You deposit ${fmtUsd(amount * (1 + FEE))} USDT`, 'your wallet  ->  Hinkal pool', h('span', { class: 'tag ink' }, 'PUBLIC'), 'Anyone can see you used Hinkal. Not who you paid.', 'done'),
         step(2, `The link between you and ${name}`, 'kept inside Hinkal', h('span', { class: 'tag gold' }, 'HIDDEN'), `No transfer from you to ${name} will ever exist.`, 'done'),
-        step(3, `Hinkal pays ${fmtUsd(amount)} USDT`, `Hinkal pool  ->  ${name}`, h('span', { class: 'tag ink' }, 'PUBLIC'), `In ${t.hint}. The ${fmtUsd(amount * FEE)} difference is Hinkal's 0.25% fee.`, '')),
+        step(3, `Hinkal pays ${fmtUsd(amount)} USDT`, `Hinkal pool  ->  ${name}`, h('span', { class: 'tag ink' }, 'PUBLIC'), `In ${t.hint} (a random wait, so no one can match it to your deposit). The ${fmtUsd(amount * FEE)} difference is Hinkal's 0.25% fee.`, '')),
       h('div', { class: 'card' }, h('p', { class: 'label' }, 'Paying to'), addrChunks(d.to), h('p', { class: 'tiny', style: 'margin:8px 0 0' }, h('a', { class: 'scan-link', href: addrUrl(d.to), target: '_blank', rel: 'noopener' }, h('span', { html: ICON.external }), 'Open this address on BscScan')))),
     h('div', { class: 'stack' },
       h('section', { class: 'card stack' }, h('p', { class: 'label', style: 'color:var(--red)' }, 'What could still give you away'),

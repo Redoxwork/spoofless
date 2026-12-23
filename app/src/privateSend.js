@@ -30,7 +30,7 @@ export function checkRecipient(input) {
 
 // Payouts that land minutes after a same-size deposit are easy to match.
 // A random delay inside the chosen window makes timing a weaker clue.
-export function pickCompletionTime(minMinutes = 30, maxMinutes = 180, now = Date.now()) {
+export function pickCompletionTime(minMinutes = 2, maxMinutes = 60, now = Date.now()) {
   const span = Math.max(0, maxMinutes - minMinutes);
   const minutes = minMinutes + Math.floor(Math.random() * (span + 1));
   return Math.floor(now / 1000) + minutes * 60;

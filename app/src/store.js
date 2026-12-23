@@ -8,10 +8,11 @@ function load() {
 let state = load();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode */ } };
 
+// Random payout wait, never more than an hour (David, Dec 23). Shorter waits are easier to link by time.
 export const TIMING = {
-  quick: { label: 'Quick', min: 5, max: 30, hint: '5 to 30 min' },
-  normal: { label: 'Normal', min: 30, max: 180, hint: '30 to 180 min' },
-  quiet: { label: 'Quiet', min: 180, max: 720, hint: '3 to 12 hours' },
+  quick: { label: 'Quick', min: 2, max: 10, hint: '2 to 10 min' },
+  normal: { label: 'Normal', min: 2, max: 60, hint: '2 to 60 min' },
+  quiet: { label: 'Quieter', min: 30, max: 60, hint: '30 to 60 min' },
 };
 
 export const store = {

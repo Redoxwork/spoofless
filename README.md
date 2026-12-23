@@ -42,7 +42,7 @@ Our first rule called an address fake when it shared the first 4 and last 4 char
 
 ### Limits we found
 
-- **Timing:** 57 of 72 Hinkal payouts on BNB matched just one deposit by amount and time (median gap 2 minutes). Spoofless pays out at a random later time to weaken this.
+- **Timing:** 57 of 72 Hinkal payouts on BNB matched just one deposit by amount and time (median gap 2 minutes). Spoofless pays out after a random wait of 2 to 60 minutes (you can pick 2 to 10 or 30 to 60) to weaken this. Shorter waits are easier to link.
 - **Pool look-alikes:** 1 of 155 depositors got a fake of the Hinkal pool address. Spoofless never asks you to paste it.
 - **What Spoofless can't hide:** that you used Hinkal, and the amount and time if both are unusual.
 
@@ -57,7 +57,7 @@ flowchart LR
   B -- no --> D[Preview: what the world will see]
   C --> D
   D --> E[Deposit into Hinkal<br/>your wallet signs]
-  E --> F[Hinkal pays them<br/>at a random later time]
+  E --> F[Hinkal pays them<br/>after a random 2-60 min wait]
   F --> G[20-minute watch for fakes<br/>in your history]
 ```
 
