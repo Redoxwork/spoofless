@@ -2,7 +2,7 @@
 // reach BNB Chain or a wallet, so Scan and the fake check run on real payments
 // and fakes saved from the Dec 23 count (count/), not on live data.
 import proof from './data/proof.json';
-import { lookalike } from './lookalike.js';
+import { nearFake } from './lookalike.js';
 
 export const OFFLINE = import.meta.env.VITE_OFFLINE === '1';
 export const SAVED = (proof.public.examples || []).map((e) => ({
@@ -24,9 +24,10 @@ export function savedCheck(wallet, pasted) {
   const s = savedFor(wallet); const x = String(pasted).toLowerCase();
   if (!s) throw offlineError();
   if (x === s.payee) return { status: 'known', payment: { tx: s.tx } };
-  if (lookalike(x, s.payee)) {
+  const level = nearFake(x, s.payee);
+  if (level) {
     const f = s.fakes.find((k) => k.fake === x) || s.fakes[0];
-    return { status: 'fake', real: s.payee, payment: { tx: s.tx }, planted: f.tx ? { tx: f.tx } : null, plantedSec: f.sec, kind: f.kind };
+    return { status: 'fake', level, real: s.payee, payment: { tx: s.tx }, planted: f.tx ? { tx: f.tx } : null, plantedSec: f.sec, kind: f.kind };
   }
   return { status: 'new', hours: 'saved' };
 }

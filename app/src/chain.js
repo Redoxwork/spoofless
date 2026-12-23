@@ -1,7 +1,7 @@
 // Read-only BNB Chain access from the browser: balances, history, fakes, network load.
 // Uses public RPC endpoints (override at build time with VITE_BSC_RPCS). No keys here.
 import { ethers } from 'ethers';
-import { lookalike } from './lookalike.js';
+import { lookalike, nearFake } from './lookalike.js';
 import { OFFLINE, offlineError, savedScan, savedCheck } from './snapshot.js';
 
 const ENV = (import.meta.env && import.meta.env.VITE_BSC_RPCS) || '';
@@ -123,10 +123,11 @@ export async function checkPasted(wallet, pasted, { hours = 72, onProgress } = {
   for (const t of out) if (t.value >= ONE && REAL.has(t.token) && !realPayees.has(t.to)) realPayees.set(t.to, t);
   if (realPayees.has(x)) return { status: 'known', payment: realPayees.get(x) };
   for (const [payee, pay] of realPayees) {
-    if (lookalike(x, payee)) {
+    const level = nearFake(x, payee);
+    if (level) {
       const touches = (await logs({ topics: [TRANSFER, [pad(w), pad(x)], [pad(w), pad(x)]] }, pay.block, to)).map(parse).filter(Boolean);
       const first = touches.find((t) => (t.from === x || t.to === x));
-      return { status: 'fake', real: payee, payment: pay, planted: first || null, plantedSec: first ? Math.round((first.block - pay.block) * spb) : null, kind: first ? kindOf(first, w) : null };
+      return { status: 'fake', level, real: payee, payment: pay, planted: first || null, plantedSec: first ? Math.round((first.block - pay.block) * spb) : null, kind: first ? kindOf(first, w) : null };
     }
   }
   return { status: 'new', looked: realPayees.size, hours };
@@ -152,8 +153,9 @@ export async function scanWallet(addr, { hours = 24, windowMin = 20, onProgress 
     if (seen.has(pay.to)) continue; seen.add(pay.to);
     const fakes = all.filter((t) => t.block > pay.block && t.block <= pay.block + W && (t.from === w || t.to === w))
       .map((t) => ({ t, other: t.from === w ? t.to : t.from }))
-      .filter(({ other }) => lookalike(other, pay.to))
-      .map(({ t, other }) => ({ fake: other, tx: t.tx, sec: Math.round((t.block - pay.block) * spb), kind: kindOf(t, w) }));
+      .map((x) => ({ ...x, level: nearFake(x.other, pay.to) }))
+      .filter(({ level }) => level)
+      .map(({ t, other, level }) => ({ fake: other, level, tx: t.tx, sec: Math.round((t.block - pay.block) * spb), kind: kindOf(t, w) }));
     result.push({ payee: pay.to, amount: usd(pay.value), token: pay.token === USDT ? 'USDT' : 'USDC', tx: pay.tx, block: pay.block, fakes });
   }
   result.sort((a, b) => b.fakes.length - a.fakes.length || b.block - a.block);
@@ -167,5 +169,5 @@ export async function fakesSince(wallet, payee, fromBlock) {
   const all = (await logsChunked({ topics: [TRANSFER, null, pad(w)] }, fromBlock, to, 20000))
     .concat(await logsChunked({ topics: [TRANSFER, pad(w)] }, fromBlock, to, 20000))
     .map(parse).filter(Boolean);
-  return { head: to, fakes: all.filter((t) => lookalike(t.from === w ? t.to : t.from, p)) };
+  return { head: to, fakes: all.filter((t) => nearFake(t.from === w ? t.to : t.from, p)) };
 }

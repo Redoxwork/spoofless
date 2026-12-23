@@ -1,0 +1,92 @@
+[
+ {
+  "run_id": 51322252640,
+  "finished": "2026-12-23T11:36:14.597Z",
+  "head_block": 141017696,
+  "lookback_days": 30,
+  "public_faked": 61,
+  "public_payments": 218,
+  "hinkal_only_faked": 0,
+  "hinkal_only_payouts": 43
+ },
+ {
+  "run_id": 51322651029,
+  "finished": "2026-12-23T11:38:50.043Z",
+  "head_block": 141017970,
+  "lookback_days": 60,
+  "public_faked": 94,
+  "public_payments": 328,
+  "hinkal_only_faked": 1,
+  "hinkal_only_payouts": 72
+ },
+ {
+  "run_id": 51323084968,
+  "finished": "2026-12-23T11:40:51.233Z",
+  "head_block": 141018291,
+  "lookback_days": 60,
+  "public_faked": 34,
+  "public_payments": 109,
+  "hinkal_only_faked": 1,
+  "hinkal_only_payouts": 72
+ },
+ {
+  "run_id": 51323439376,
+  "finished": "2026-12-23T11:43:37.239Z",
+  "head_block": 141018546,
+  "lookback_days": 60,
+  "public_faked": 30,
+  "public_payments": 94,
+  "hinkal_only_faked": 0,
+  "hinkal_only_payouts": 71
+ },
+ {
+  "run_id": 51328727553,
+  "finished": "2026-12-23T12:10:52.143Z",
+  "head_block": 141022345,
+  "lookback_days": 30,
+  "public_faked": 28,
+  "public_payments": 105,
+  "hinkal_only_faked": 0,
+  "hinkal_only_payouts": 43
+ },
+ {
+  "run_id": 51331211042,
+  "finished": "2026-12-23T12:24:14.446Z",
+  "head_block": 141024057,
+  "lookback_days": 30,
+  "public_faked": 31,
+  "public_payments": 176,
+  "hinkal_only_faked": 0,
+  "hinkal_only_payouts": 43
+ },
+ {
+  "run_id": 51337032043,
+  "finished": "2026-12-23T12:54:59.942Z",
+  "head_block": 141028105,
+  "lookback_days": 60,
+  "public_faked": 102,
+  "public_payments": 352,
+  "hinkal_only_faked": 0,
+  "hinkal_only_payouts": 71
+ },
+ {
+  "run_id": 51341893038,
+  "finished": "2026-12-23T13:20:33.701Z",
+  "head_block": 141031429,
+  "lookback_days": 60,
+  "public_faked": 68,
+  "public_payments": 240,
+  "hinkal_only_faked": 0,
+  "hinkal_only_payouts": 71
+ },
+ {
+  "run_id": 51342485272,
+  "finished": "2026-12-23T13:22:19.169Z",
+  "head_block": 141031821,
+  "lookback_days": 60,
+  "public_faked": 42,
+  "public_payments": 270,
+  "hinkal_only_faked": 0,
+  "hinkal_only_payouts": 71
+ }
+]

@@ -1,19 +1,50 @@
 # Spoofless
 
-Pay someone on BNB Chain without telling address-poisoning scammers who you paid.
+**Pay someone on BNB Chain without telling address-poisoning scammers who you paid.**
 
-Address-poisoning bots watch every stablecoin payment. Right after you pay someone, they make an address that starts and ends like your payee's and plant it in your wallet history, hoping you copy it next time. A USENIX Security 2025 study counted about 270 million of these attacks on Ethereum and BNB Chain, with at least $83.8 million lost.
+In 9 counts of real BNB payments on Dec 23, 2026, between 16% and 32% of public USDT and USDC payments (middle: 28%) got a fake copy of the payee's address planted in the payer's history within 20 minutes. Payments made only through Hinkal: **0 of 71** in the latest count.
 
-Spoofless sends your payment through Hinkal's private pool, so your wallet history never shows who you paid, and there is nothing to fake.
+Wallets warn you after a fake shows up. Spoofless stops the fake from being made: it sends your payment through [Hinkal](https://hinkal-team.gitbook.io/hinkal)'s private pool, so your wallet history shows a deposit into Hinkal and never the person you paid. Scammers have nothing to copy.
 
-## History count (`count/`)
+## Why this matters
 
-Reads public BNB Chain data only and answers one question: after a real payment, how often does a fake copy of the payee's address land in the payer's history within 20 minutes?
+Address-poisoning bots watch every stablecoin payment. Right after you pay someone, they make an address that starts and ends like your payee's and plant it in your history, hoping you copy it next time. A USENIX Security 2025 study counted about 270 million such attacks on Ethereum and BNB Chain, with at least $83.8 million lost, and 252.7 million poisoning transfers on BNB Chain alone.
 
-- **Public payments:** a sample of recent wallet-to-wallet USDT/USDC payments of $10 to $500.
-- **Hinkal payments:** payouts from Hinkal's BNB pool, linked to the deposit an outsider would guess paid for them.
+## Proof on real BNB data (`count/`)
 
-Run it yourself: `node count/count.mjs` (Node 22, no installs). Results land in `results/`.
+Public data only, no keys in the code. Run it yourself: `node count/count.mjs` (Node 22, no installs). A GitHub Action runs it daily.
+
+| Count finished | Public payments faked | Hinkal-only payments faked |
+|---|---|---|
+| 2026-12-23 11:36 UTC | 61 of 218 | 0 of 43 |
+| 2026-12-23 11:38 UTC | 94 of 328 | 1 of 72 |
+| 2026-12-23 11:40 UTC | 34 of 109 | 1 of 72 |
+| 2026-12-23 11:43 UTC | 30 of 94 | 0 of 71 |
+| 2026-12-23 12:10 UTC | 28 of 105 | 0 of 43 |
+| 2026-12-23 12:24 UTC | 31 of 176 | 0 of 43 |
+| 2026-12-23 12:54 UTC | 102 of 352 | 0 of 71 |
+| 2026-12-23 13:20 UTC | 68 of 240 | 0 of 71 |
+| 2026-12-23 13:22 UTC | 42 of 270 | 0 of 71 |
+
+The public sample changes each run, so that number moves. Hinkal-only means the payer did not also pay the same person in public; one payer who did got faked, which is why Spoofless warns about mixing the two. The two counts that show 1 ran before that check existed, and their 1 is that same payer.
+
+Check a few yourself (latest count):
+
+| Amount | Real payment | Fake that followed | Fakes in 20 min |
+|---|---|---|---|
+| 10.00 USDT | [payment](https://bscscan.com/tx/0x3d0faeaa95514e8fa7842e2e7ec06abe4d0c124dc51b235892df7a7f522f5054) | [first fake, +73s](https://bscscan.com/tx/0x3099dee76577ad46c6792f9e9268f1bf8819c6bf994765313b66e7772940789f) | 7 |
+| 315.00 USDT | [payment](https://bscscan.com/tx/0x3507bbdd542f56bd2e38caab0e07b971e92f80ae277dd7a6366682f7bb05f9ac) | [first fake, +73s](https://bscscan.com/tx/0xb43c6d95a7894ac58603ed31518714ed9e3d714b0b1202ae8f0106dab42174c9) | 5 |
+| 448.46 USDT | [payment](https://bscscan.com/tx/0x2ce7f57dd68eda55e5a1fcfde2109776d094783fc72849eac37b922aecf1b92f) | [first fake, +32s](https://bscscan.com/tx/0x50c154f797579f58899d46822f99e4b9982ed4d05156a7af0de7a0ec06dd24b7) | 5 |
+
+### We attacked our own rule
+
+Our first rule called an address fake when it shared the first 4 and last 4 characters with the payee. On real BNB histories, it caught 67 of 119 near-fakes and **missed 52**, which copied only 3 characters at one end. The app now also warns on those (3 at each end, about 1 in 16.7 million by chance), with a softer message and a way to say "I checked, it's a different person". Under the wider rule: 58 of 270 public payments faked, 0 of 70 Hinkal-only payments. Every miss is listed with BscScan links in `summary.json` and on the app's Proof page.
+
+### Limits we found
+
+- **Timing:** 57 of 72 Hinkal payouts on BNB matched just one deposit by amount and time (median gap 2 minutes). Spoofless pays out at a random later time to weaken this.
+- **Pool look-alikes:** 1 of 155 depositors got a fake of the Hinkal pool address. Spoofless never asks you to paste it.
+- **What Spoofless can't hide:** that you used Hinkal, and the amount and time if both are unusual.
 
 ## The app (`app/`)
 

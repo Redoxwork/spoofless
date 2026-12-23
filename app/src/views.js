@@ -5,11 +5,15 @@ import { session, wallets, deepLinks, connect, switchToBnb, explain, disconnect 
 import { checkPasted, scanWallet, fakesSince, tokenBalance, bnbBalance, networkMeter, head, USDT, lookalike } from './chain.js';
 import { checkRecipient, connectHinkal, pickCompletionTime, sendPrivately, waitForPayout, recoverStuck } from './privateSend.js';
 import proofData from './data/proof.json';
+import RUNS from './data/runs.json';
 
 const P = proofData.public, HK = proofData.hinkal;
 const hinkalAlsoPublic = (HK.faked_examples || []).filter((x) => x.also_paid_in_public).length;
 const hinkalOnly = { n: HK.payouts_matched_to_a_deposit - hinkalAlsoPublic, faked: HK.payee_faked_in_payer_history - hinkalAlsoPublic };
 const FEE = 0.0025;
+const runPct = RUNS.map((r) => (100 * r.public_faked) / r.public_payments).sort((a, b) => a - b);
+const RUN_MEDIAN = runPct[Math.floor(runPct.length / 2)], RUN_LOW = runPct[0], RUN_HIGH = runPct[runPct.length - 1];
+const WIDE = proofData.wider_rule, SELF = proofData.self_attack;
 const DRAFT = 'spoofless.draft';
 let hinkal = null; // Hinkal session for this tab
 
@@ -18,14 +22,14 @@ function statCard(compact = false) {
   const n1 = h('span', { class: 'big-num red' }, '0');
   const n2 = h('span', { class: 'big-num gold', style: 'font-size:clamp(40px,9vw,60px)' }, '0');
   const card = h('section', { class: 'card dark stack', 'aria-label': 'What real BNB data shows' },
-    h('p', { class: 'label' }, `Real BNB payments, ${HK.lookback_days} days to ${dateOf(Date.parse(proofData.run_finished))}`),
+    h('p', { class: 'label' }, `${RUNS.length} counts of real BNB payments, ${dateOf(Date.parse(proofData.run_finished))}`),
     h('div', { class: 'row', style: 'align-items:flex-end;flex-wrap:wrap' }, n1,
-      h('p', { style: 'margin:0;flex:1;min-width:200px' }, h('b', {}, `${P.payee_faked} of ${P.payments} public payments`), ' got a fake copy of the payee in their history within 20 minutes.')),
+      h('p', { style: 'margin:0;flex:1;min-width:200px' }, h('b', {}, 'Of public payments'), ` got a fake copy of the payee in their history within 20 minutes. Middle of ${RUNS.length} counts, which ranged from ${Math.round(RUN_LOW)}% to ${Math.round(RUN_HIGH)}%.`)),
     h('hr', { style: 'border:0;border-top:1px solid #3a3326;margin:16px 0' }),
     h('div', { class: 'row', style: 'align-items:flex-end;flex-wrap:wrap' }, n2,
       h('p', { style: 'margin:0;flex:1;min-width:200px' }, h('b', { style: 'color:var(--gold)' }, `${hinkalOnly.faked} of ${hinkalOnly.n}`), ' payments made only through Hinkal got one.')),
     compact ? null : h('div', { class: 'row small' }, h('span', { class: 'muted' }, 'Every pair opens on BscScan.'), h('a', { class: 'scan-link', href: '#/proof' }, 'See the proof')));
-  countUp(n1, P.payee_faked_pct, { suffix: '%' });
+  countUp(n1, RUN_MEDIAN, { suffix: '%' });
   countUp(n2, hinkalOnly.n ? (100 * hinkalOnly.faked) / hinkalOnly.n : 0, { suffix: '%' });
   return card;
 }
@@ -118,7 +122,7 @@ export async function home(node) {
         if (check.status === 'fake') {
           input.classList.add('bad');
           if (!store.events.some((e) => e.type === 'fake' && e.pasted === r.address.toLowerCase() && Date.now() - e.at < 60000)) store.addEvent({ type: 'fake', pasted: r.address.toLowerCase(), real: check.real, plantedTx: check.planted?.tx || null });
-          status.replaceChildren(fakeAlert(check, r.address, (real) => { input.value = real; onAddr(); }));
+          status.replaceChildren(fakeAlert(check, r.address, (real) => { input.value = real; onAddr(); }, () => { check = { status: 'new', hours: check.hours }; input.classList.remove('bad'); refresh(); }));
         } else if (check.status === 'known') {
           status.replaceChildren(h('p', { class: 'note', html: `${ICON.check}<span>You paid this exact address before. It matches your history.</span>` }));
         } else {
@@ -164,14 +168,16 @@ export async function home(node) {
   return () => { removeEventListener('spoofless:meter', onMeter); clearTimeout(timer); };
 }
 
-function fakeAlert(check, pasted, usereal) {
+function fakeAlert(check, pasted, usereal, onOverride) {
+  const strong = check.level !== 'likely';
   const el = h('div', { class: 'alert rise stack', role: 'alert' },
-    h('h2', {}, 'Stop. This address is a fake.'),
-    h('p', { style: 'margin:0' }, 'Found in your own history, not on a list. It copies someone you paid, with a different middle.'),
+    h('h2', {}, strong ? 'Stop. This address is a fake.' : 'Careful. This looks like a fake.'),
+    h('p', { style: 'margin:0' }, strong ? 'Found in your own history, not on a list. It copies someone you paid, with a different middle.' : 'It shares its first and last characters with someone you paid. Scammers often copy only 3 at each end. Check it with the person before you pay.'),
     h('div', {}, h('p', { class: 'label' }, 'The address you really paid'), addrChunks(check.real, { diffWith: pasted }), check.payment ? h('p', { class: 'tiny', style: 'margin:6px 0 0' }, scanLink(check.payment.tx, 'Your real payment on BscScan')) : null),
     h('div', {}, h('p', { class: 'label' }, 'You pasted (red = different)'), addrChunks(pasted, { diffWith: check.real, mark: true })),
     check.planted ? h('p', { class: 'small', style: 'margin:0' }, `It landed in your history ${mmss(check.plantedSec)} after your payment, as a ${check.kind}. `, scanLink(check.planted.tx, 'See it on BscScan')) : null,
-    h('button', { class: 'btn primary block', type: 'button', onclick: () => usereal(check.real) }, 'Pay the real one instead'));
+    h('button', { class: 'btn primary block', type: 'button', onclick: () => usereal(check.real) }, 'Pay the real one instead'),
+    strong ? null : h('button', { class: 'btn quiet block', type: 'button', onclick: () => { el.remove(); onOverride && onOverride(); } }, 'It is a different person, I checked'));
   return el;
 }
 
@@ -491,7 +497,7 @@ function showScan(out, res) {
     const p = res.payments[idx];
     const detail = h('div', { 'aria-live': 'polite' });
     const pick = (f, i) => detail.replaceChildren(h('div', { class: 'card stack rise', style: 'border-color:var(--red)' },
-      h('p', { class: 'label', style: 'color:var(--red)' }, `Fake ${i + 1} of ${p.fakes.length}, ${mmss(f.sec)} after, ${f.kind}`),
+      h('p', { class: 'label', style: 'color:var(--red)' }, `Fake ${i + 1} of ${p.fakes.length}, ${mmss(f.sec)} after, ${f.kind}${f.level === 'likely' ? ', 3-character match' : ''}`),
       h('div', {}, h('p', { class: 'label' }, 'Real payee'), addrChunks(p.payee)), h('div', {}, h('p', { class: 'label' }, 'Fake'), addrChunks(f.fake, { diffWith: p.payee, mark: true })), scanLink(f.tx, 'Open the fake on BscScan')));
     box.replaceChildren(h('div', { class: 'grid two' },
       h('div', { class: 'card stack' },
@@ -536,6 +542,17 @@ export async function proof(node) {
         h('div', {}, h('h3', {}, 'Mixing public and private'), h('p', { class: 'small muted', style: 'margin:0' }, `${hinkalAlsoPublic} Hinkal payer also paid the same person in public, and got faked. Spoofless warns you about this.`)),
         h('div', {}, h('h3', {}, 'Pool look-alikes'), h('p', { class: 'small muted', style: 'margin:0' }, `${HK.depositors_sent_fakes_of_hinkal} of ${HK.deposits} depositors got a fake of the Hinkal pool address. You never paste that one.`)))),
     h('div', { class: 'stack' },
+      h('section', { class: 'card stack' }, h('p', { class: 'label' }, `Every count so far (${RUNS.length})`),
+        h('p', { class: 'small muted', style: 'margin:0' }, 'Each count takes a fresh sample of recent payments, so the public number moves. Hinkal-only payments stayed at 0 or 1.'),
+        h('div', { class: 'rows small' }, RUNS.slice().reverse().map((r) => h('div', { class: 'row' },
+          h('span', { style: 'font-family:var(--mono)' }, `${dateOf(Date.parse(r.finished))} ${timeOf(Date.parse(r.finished))}`),
+          h('span', {}, h('b', { style: 'color:var(--red)' }, `${r.public_faked}/${r.public_payments}`), ' public, ', h('b', { style: 'color:var(--gold-ink)' }, `${r.hinkal_only_faked}/${r.hinkal_only_payouts}`), ' Hinkal'))))),
+      SELF ? h('section', { class: 'card stack' }, h('p', { class: 'label' }, 'We attacked our own rule'),
+        h('p', { class: 'small', style: 'margin:0' }, `Our first rule needed 4 matching characters at each end. On real BNB histories it caught ${SELF.caught_by_rule} of ${SELF.near_fakes} near-fakes and missed ${SELF.missed_by_rule}, which copied only 3 at one end. Spoofless now warns on those too.`),
+        WIDE ? h('p', { class: 'small muted', style: 'margin:0' }, `With the wider rule: ${WIDE.public_payee_faked} of ${WIDE.public_payments} public payments faked, and ${WIDE.hinkal_payee_faked_not_paid_in_public} of ${WIDE.hinkal_payouts_not_paid_in_public} Hinkal-only payments.`) : null,
+        (SELF.missed_examples || []).slice(0, 4).map((m) => h('div', { class: 'row small', style: 'flex-wrap:wrap' },
+          h('a', { class: 'scan-link', href: addrUrl(m.near_fake), target: '_blank', rel: 'noopener' }, h('span', { html: ICON.external }), `${m.near_fake.slice(0, 7)}...${m.near_fake.slice(-5)}`),
+          h('span', { class: 'muted' }, `${m.shared_start} + ${m.shared_end} matching`), scanLink(m.payment_tx, 'payment')))) : null,
       h('section', { class: 'card stack' }, h('p', { class: 'label' }, 'Check it yourself'), h('p', { class: 'small muted', style: 'margin:0' }, 'Real payments and the fakes that followed. Both open on BscScan.'),
         (P.examples || []).slice(0, 8).map((x) => h('div', { class: 'item', style: 'padding:12px 14px' },
           h('div', { class: 'row small' }, h('span', { class: 'muted' }, `${fmtUsd(x.amount)} ${x.token} payment`), scanLink(x.payment_tx, shortHash(x.payment_tx))),
@@ -546,7 +563,7 @@ export async function proof(node) {
           h('li', {}, `Watch each payer for ${proofData.window_minutes} minutes after the payment.`),
           h('li', {}, 'Count any transfer with an address that matches the payee\'s first 4 and last 4 characters.'),
           h('li', {}, `Do the same for ${HK.lookback_days} days of payouts from Hinkal's BNB pool.`))),
-      h('section', { class: 'card dark stack' }, h('p', { class: 'label' }, 'Run it again'), h('p', { class: 'small', style: 'margin:0' }, 'Open source. Node 22, no installs, no keys in the code.'),
+      h('section', { class: 'card dark stack' }, h('p', { class: 'label' }, 'Run it again'), h('p', { class: 'small', style: 'margin:0' }, 'Node 22, no installs, no keys in the code.'),
         h('code', { style: 'font:500 16px var(--mono);color:var(--gold)' }, 'node count/count.mjs'),
         h('p', { class: 'tiny muted', style: 'margin:0' }, `This page shows the run that finished ${new Date(proofData.run_finished).toUTCString()}, block ${proofData.head_block}.`)))),
     footer());
