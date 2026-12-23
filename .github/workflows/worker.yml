@@ -1,0 +1,53 @@
+name: gateway
+# Deploys the read-only BNB gateway (worker/) to Cloudflare and gives it the NodeReal link
+# from the BSC_RPCS secret. The link never appears in the site or in these logs.
+on:
+  push:
+    branches: [main]
+    paths: ['worker/**', '.github/workflows/worker.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gateway
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the Cloudflare secrets are set
+        id: chk
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then echo "ready=true" >> "$GITHUB_OUTPUT";
+          else echo "::notice::Gateway not deployed yet: add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repo secrets."; echo "ready=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Deploy
+        if: steps.chk.outputs.ready == 'true'
+        working-directory: worker
+        run: npx --yes wrangler@4 deploy
+      - name: Give the gateway the NodeReal link
+        if: steps.chk.outputs.ready == 'true'
+        working-directory: worker
+        env:
+          BSC_RPCS: ${{ secrets.BSC_RPCS }}
+        run: |
+          node -e '
+            const raw = process.env.BSC_RPCS || "";
+            const norm = (v) => { v = v.trim().replace(/^["<]+|[">]+$/g, ""); if (!v) return null;
+              const ws = v.match(/^wss:\/\/([^/]*nodereal\.io)\/ws\/v1\/([A-Za-z0-9]+)/); if (ws) return "https://bsc-mainnet.nodereal.io/v1/" + ws[2];
+              if (/^[A-Za-z0-9]{16,}$/.test(v)) return "https://bsc-mainnet.nodereal.io/v1/" + v;
+              if (!/^https?:\/\//.test(v) && /\./.test(v)) v = "https://" + v;
+              try { return new URL(v).toString().replace(/\/$/, ""); } catch { return null; } };
+            const list = raw.split(/[\s,]+/).map(norm).filter(Boolean);
+            const pick = list.find((u) => u.includes("nodereal")) || list[0];
+            if (!pick) { console.error("BSC_RPCS holds no usable link"); process.exit(1); }
+            process.stdout.write(pick);
+          ' > /tmp/rpc_url
+          npx --yes wrangler@4 secret put RPC_URL < /tmp/rpc_url
+          rm -f /tmp/rpc_url

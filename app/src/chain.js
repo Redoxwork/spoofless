@@ -5,6 +5,9 @@ import { lookalike, nearFake } from './lookalike.js';
 import { OFFLINE, offlineError, savedScan, savedCheck } from './snapshot.js';
 
 const ENV = (import.meta.env && import.meta.env.VITE_BSC_RPCS) || '';
+// Our read-only gateway (worker/): reads full BNB history through a private node whose key stays on
+// the server. Tried first on every call; the free public servers below are the fallback.
+export const GATEWAY = (import.meta.env && import.meta.env.VITE_GATEWAY) || '';
 export const RPCS = (ENV ? ENV.split(',') : [
   'https://bsc-rpc.publicnode.com',
   'https://bsc.drpc.org',
@@ -13,6 +16,7 @@ export const RPCS = (ENV ? ENV.split(',') : [
   'https://1rpc.io/bnb',
   'https://bsc-mainnet.public.blastapi.io',
 ]).map((s) => s.trim()).filter(Boolean);
+if (GATEWAY) RPCS.unshift(GATEWAY);
 
 export const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 export const USDT = '0x55d398326f99059ff775485246999027b3197955';
@@ -28,7 +32,7 @@ const RANGE_RE = /range|too many|10000|too large|too wide|max(imum)? ?block|bloc
 const noLogs = new Set();
 // Last answer from each server, so a failed scan can say which server said what.
 const lastSaid = new Map();
-const host = (u) => { try { const p = new URL(u).hostname.split('.'); return p[p.length - 2]; } catch { return u; } };
+const host = (u) => { if (u === GATEWAY) return 'gateway'; try { const p = new URL(u).hostname.split('.'); return p[p.length - 2]; } catch { return u; } };
 // Free servers keep only recent blocks for log searches: the oldest block each one refused as "archive".
 const tooOld = new Map();
 const ARCHIVE_RE = /archive|pruned|missing trie|history.*(not|un)available|only the latest/i;
@@ -52,7 +56,7 @@ async function call(method, params, tries = 6) {
     const from = method === 'eth_getLogs' ? Number(params[0]?.fromBlock) : NaN;
     if (from && live.some((u) => !(from <= (tooOld.get(u) || 0)))) live = live.filter((u) => !(from <= (tooOld.get(u) || 0)));
     if (!live.length) { dead.clear(); }
-    const url = (live.length ? live : RPCS)[cur++ % (live.length || RPCS.length)];
+    const url = i === 0 && GATEWAY && live.includes(GATEWAY) ? GATEWAY : (live.length ? live : RPCS)[cur++ % (live.length || RPCS.length)];
     try {
       const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: id++, method, params }), signal: AbortSignal.timeout(12000) });
       if (res.status === 429) { await sleep(1200); throw new Error('busy'); }

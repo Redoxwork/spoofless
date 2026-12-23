@@ -1,0 +1,6 @@
+name = "spoofless-rpc"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# RPC_URL (the NodeReal link) is a secret, set by .github/workflows/worker.yml from the BSC_RPCS repo secret.
