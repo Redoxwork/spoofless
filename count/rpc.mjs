@@ -6,6 +6,8 @@ const DEFAULT_RPCS = [
   'https://bsc.drpc.org',
   'https://1rpc.io/bnb',
   'https://binance.llamarpc.com',
+  'https://bsc-mainnet.public.blastapi.io',
+  'https://bsc.meowrpc.com',
 ];
 
 export const RPCS = (process.env.BSC_RPCS || '')
@@ -17,8 +19,9 @@ if (RPCS.length === 0) RPCS.push(...DEFAULT_RPCS);
 let cursor = 0;
 let id = 1;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const dead = new Set(); // endpoints out of free quota for this run
 
-export const stats = { calls: 0, retries: 0, splits: 0 };
+export const stats = { calls: 0, retries: 0, splits: 0, dead: [] };
 
 async function post(url, body) {
   const res = await fetch(url, {
@@ -27,35 +30,46 @@ async function post(url, body) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(45_000),
   });
+  if (res.status === 429) throw new Error(`rate limited (429) by ${url}`);
   if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
   return res.json();
 }
 
-function isRangeError(msg) {
-  return /range|too many|limit|exceed|10000|size|timeout|query returned more/i.test(msg);
+const QUOTA = /usage limit|upgrade|credits|quota|plan|api key|unauthori[sz]ed|forbidden|HTTP 40[13]/i;
+
+function nextUrl() {
+  const live = RPCS.filter((u) => !dead.has(u));
+  if (!live.length) throw new Error('Every BNB data endpoint is out of free quota for now. Try again later or add one in the BSC_RPCS secret.');
+  return live[cursor++ % live.length];
 }
 
-export async function rpc(method, params, { tries = 8 } = {}) {
+// One call to one endpoint.
+async function once(url, method, params) {
+  stats.calls++;
+  const out = await post(url, { jsonrpc: '2.0', id: id++, method, params });
+  if (out.error) throw new Error(out.error.message || JSON.stringify(out.error));
+  return out.result;
+}
+
+function markIfDead(url, e) {
+  if (QUOTA.test(String(e.message)) && !dead.has(url)) {
+    dead.add(url);
+    stats.dead.push(url);
+    console.log(`dropping ${url}: ${String(e.message).slice(0, 120)}`);
+  }
+}
+
+export async function rpc(method, params, { tries = 10 } = {}) {
   let lastErr;
   for (let i = 0; i < tries; i++) {
-    const url = RPCS[cursor % RPCS.length];
-    stats.calls++;
+    const url = nextUrl();
     try {
-      const out = await post(url, { jsonrpc: '2.0', id: id++, method, params });
-      if (out.error) {
-        const msg = out.error.message || JSON.stringify(out.error);
-        const err = new Error(msg);
-        err.rpc = true;
-        throw err;
-      }
-      return out.result;
+      return await once(url, method, params);
     } catch (e) {
       lastErr = e;
-      // A range error is not the endpoint's fault: let the caller split.
-      if (method === 'eth_getLogs' && isRangeError(String(e.message))) throw e;
+      markIfDead(url, e);
       stats.retries++;
-      cursor++;
-      await sleep(Math.min(8000, 400 * 2 ** i));
+      await sleep(Math.min(8000, 300 * 2 ** Math.min(i, 5)));
     }
   }
   throw lastErr;
@@ -63,21 +77,34 @@ export async function rpc(method, params, { tries = 8 } = {}) {
 
 const hex = (n) => '0x' + BigInt(n).toString(16);
 
-// eth_getLogs over [from, to], splitting the range in half on size errors.
+// eth_getLogs over [from, to]. Tries every live endpoint; if all refuse,
+// the range is probably too big for them, so split it in half.
 export async function getLogs(filter, from, to, depth = 0) {
-  try {
-    return await rpc('eth_getLogs', [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }]);
-  } catch (e) {
-    if (from >= to || depth > 18) throw e;
-    stats.splits++;
-    const mid = Math.floor((from + to) / 2);
-    const a = await getLogs(filter, from, mid, depth + 1);
-    const b = await getLogs(filter, mid + 1, to, depth + 1);
-    return a.concat(b);
+  const params = [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }];
+  let lastErr;
+  for (let round = 0; round < 2; round++) {
+    const live = RPCS.filter((u) => !dead.has(u));
+    if (!live.length) throw new Error('Every BNB data endpoint is out of free quota for now.');
+    for (let k = 0; k < live.length; k++) {
+      const url = nextUrl();
+      try {
+        return await once(url, 'eth_getLogs', params);
+      } catch (e) {
+        lastErr = e;
+        markIfDead(url, e);
+        stats.retries++;
+      }
+    }
+    await sleep(1500 * (round + 1));
   }
+  if (from >= to || depth > 18) throw lastErr;
+  stats.splits++;
+  const mid = Math.floor((from + to) / 2);
+  const a = await getLogs(filter, from, mid, depth + 1);
+  const b = await getLogs(filter, mid + 1, to, depth + 1);
+  return a.concat(b);
 }
 
-// Walks a big range in fixed chunks (each chunk can still split itself).
 export async function getLogsChunked(filter, from, to, chunk) {
   const out = [];
   for (let s = from; s <= to; s += chunk) {
