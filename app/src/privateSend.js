@@ -21,7 +21,8 @@ const DONE = new Set(['completed']);
 const FAILED = new Set(['failed', 'deposit_failed']);
 
 export function checkRecipient(input) {
-  const addr = String(input || '').trim();
+  // Strip spaces and invisible characters that come along when copying from chats and sites.
+  const addr = String(input || '').replace(/[\s\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
   if (!ethers.isAddress(addr)) return { ok: false, reason: /^0x[0-9a-fA-F]{40}$/.test(addr) ? 'The capital letters in this address do not check out. Copy it again from the person.' : 'That is not a BNB Chain address. It should start with 0x and have 40 more letters and numbers.' };
   if (addr.toLowerCase() === ethers.ZeroAddress) return { ok: false, reason: 'That is the zero address.' };
   if (addr.toLowerCase() === HINKAL_POOL.toLowerCase()) return { ok: false, reason: 'That is Hinkal\'s pool. Paste the person you want to pay.' };

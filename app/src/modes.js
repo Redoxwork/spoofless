@@ -48,3 +48,17 @@ export function etaText(mode, opts = {}, now = Date.now()) {
   const same = dayOf(w.from, now) === dayOf(w.to, now);
   return `${dayOf(w.from, now)}, ${timeOf(w.from)} to ${same ? '' : dayOf(w.to, now) + ', '}${timeOf(w.to)} (${fromNow(w.from, now).replace('in ', 'in ')} to ${fromNow(w.to, now).replace('in ', '')})`;
 }
+
+// The Arrives box: one line ("17:48 to 18:46 today"), the relative wait, and where the
+// window sits between now and its latest time (for the thin bar).
+const dayWord = (ms, now) => { const d = dayOf(ms, now); return d === 'Today' || d === 'Tomorrow' ? d.toLowerCase() : `on ${d}`; };
+export function etaParts(mode, opts = {}, now = Date.now()) {
+  const w = windowFor(mode, opts, now);
+  const span = Math.max(1, w.to - now);
+  const bar = { from: Math.max(0, (w.from - now) / span), fixed: w.from === w.to && !w.about };
+  if (w.about) return { main: `around ${timeOf(w.to)} ${dayWord(w.to, now)}`, rel: 'in about 2 min', bar: { from: 0.33, fixed: false }, end: w.to };
+  if (w.from === w.to) return { main: `${timeOf(w.to)} ${dayWord(w.to, now)}`, rel: fromNow(w.to, now), bar, end: w.to };
+  const same = dayOf(w.from, now) === dayOf(w.to, now);
+  return { main: same ? `${timeOf(w.from)} to ${timeOf(w.to)} ${dayWord(w.to, now)}` : `${timeOf(w.from)} ${dayWord(w.from, now)} to ${timeOf(w.to)} ${dayWord(w.to, now)}`,
+    rel: `${fromNow(w.from, now)} to ${fromNow(w.to, now).replace('in ', '')}`, bar, end: w.to };
+}

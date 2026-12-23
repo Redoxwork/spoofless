@@ -81,6 +81,11 @@ function walletChip() {
     h('span', { class: 'addr-long' }, `${session.address.slice(0, 6)} ... ${session.address.slice(-4)}`), h('span', { class: 'addr-short' }, `...${session.address.slice(-4)}`));
 }
 
+// Tapping the logo on the home page only scrolls to the top, so the page doesn't rebuild under your finger.
+function onHome(e) {
+  if (['', 'pay'].includes(parseRoute().name)) { e.preventDefault(); scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+}
+
 function shell() {
   const app = $('#app');
   const main = h('main', { id: 'main', tabindex: '-1' });
@@ -88,7 +93,7 @@ function shell() {
     h('a', { class: 'skip', href: '#main' }, 'Skip to content'),
     h('div', { class: 'app' },
       h('aside', { class: 'side' },
-        h('a', { class: 'brand', href: '#/', html: LOGO + '<span>spoofless</span>' }),
+        h('a', { class: 'brand', href: '#/', html: LOGO + '<span>spoofless</span>', onclick: onHome }),
         h('nav', { 'aria-label': 'Main' }, navLinks('')),
         h('div', { class: 'side-foot' },
           h('span', { id: 'chip' }, walletChip()),
@@ -96,7 +101,7 @@ function shell() {
           h('a', { class: 'small muted', href: '#/help' }, 'Help'))),
       h('div', {},
         h('header', { class: 'topbar' },
-          h('a', { class: 'brand logo-only', href: '#/', 'aria-label': 'Spoofless home', html: LOGO }),
+          h('a', { class: 'brand logo-only', href: '#/', 'aria-label': 'Spoofless home', html: LOGO, onclick: onHome }),
           h('span', { class: 'top-wallet', 'data-chip': '' }, topWallet())),
         main)),
     h('nav', { class: 'tabbar', 'aria-label': 'Main' }, navLinks('')),

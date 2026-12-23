@@ -48,7 +48,9 @@ const unpad = (t) => '0x' + t.slice(26).toLowerCase();
 async function logs(filter, from, to, depth = 0) {
   try { return await call('eth_getLogs', [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }]); }
   catch (e) {
-    if (from >= to || depth > 14) throw e;
+    // Split only when the server says the range is too big. Any other failure (down, offline, 500)
+    // is thrown at once; splitting it would fire thousands of requests at a dead server.
+    if (from >= to || depth > 14 || !/range|limit|too many|exceed|10000|block/i.test(String(e.message))) throw e;
     const mid = Math.floor((from + to) / 2);
     return [...await logs(filter, from, mid, depth + 1), ...await logs(filter, mid + 1, to, depth + 1)];
   }

@@ -125,6 +125,7 @@ export function explain(e) {
   if (/insufficient funds|gas required exceeds/i.test(m)) return 'Not enough BNB to pay the network fee. Add a little BNB and try again.';
   if (/transfer amount exceeds balance|exceeds balance/i.test(m)) return 'Not enough USDT in this wallet for that amount plus the fee.';
   if (/network|chain/i.test(m) && /mismatch|wrong|unsupported/i.test(m)) return 'Your wallet is on another network. Switch to BNB Chain and try again.';
+  if (/failed to fetch|networkerror|load failed|timed? ?out|ERR_NETWORK|HTTP 5\d\d/i.test(m)) return 'Could not reach BNB Chain. Check your connection and try again. Nothing was sent.';
   if (/screen|sanction|risk/i.test(m)) return 'Hinkal\'s safety screening did not accept this deposit. Nothing left your wallet.';
   return m.length > 140 ? m.slice(0, 140) + '...' : m;
 }

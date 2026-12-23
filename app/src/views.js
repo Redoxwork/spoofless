@@ -1,7 +1,7 @@
 import { ethers } from 'ethers';
 import { h, $, ICON, LOGO, addrChunks, scanLink, txUrl, addrUrl, shortHash, fmtUsd, mmss, timeOf, dateOf, toast, copy, countUp, reducedMotion } from './ui.js';
 import { store, TIMING } from './store.js';
-import { MODES, DELAYS, windowFor, completionFor, splitParts, etaText } from './modes.js';
+import { MODES, DELAYS, windowFor, completionFor, splitParts, etaText, etaParts } from './modes.js';
 import { session, openConnect, switchToBnb, explain, disconnect, onWallet } from './wallet.js';
 import { checkPasted, scanWallet, fakesSince, tokenBalance, bnbBalance, networkMeter, head, USDT, lookalike } from './chain.js';
 import { checkRecipient, connectHinkal, sendPrivately, waitForPayout, recoverStuck } from './privateSend.js';
@@ -20,15 +20,17 @@ let hinkal = null; // Hinkal session for this tab
 
 // ---------- shared pieces ----------
 function statCard(compact = false) {
-  const n1 = h('span', { class: 'big-num red' }, '0');
-  const n2 = h('span', { class: 'big-num gold', style: 'font-size:clamp(40px,9vw,60px)' }, '0');
-  const card = h('section', { class: 'card dark stack', 'aria-label': 'What real BNB data shows' },
+  const n1 = h('span', { class: 'stat-num bad' }, '0');
+  const n2 = h('span', { class: 'stat-num good' }, '0');
+  const card = h('section', { class: 'card stat-card stack', 'aria-label': 'What real BNB data shows' },
     h('p', { class: 'label' }, `${RUNS.length} counts of real BNB payments, ${dateOf(Date.parse(proofData.run_finished))}`),
-    h('div', { class: 'row', style: 'align-items:flex-end;flex-wrap:wrap' }, n1,
-      h('p', { style: 'margin:0;flex:1;min-width:200px' }, h('b', {}, 'of public payments'), ` got a fake copy of the payee in their history within 20 minutes. Middle of ${RUNS.length} counts, which ranged from ${Math.round(RUN_LOW)}% to ${Math.round(RUN_HIGH)}%.`)),
-    h('hr', { style: 'border:0;border-top:1px solid #3a3326;margin:16px 0' }),
-    h('div', { class: 'row', style: 'align-items:flex-end;flex-wrap:wrap' }, n2,
-      h('p', { style: 'margin:0;flex:1;min-width:200px' }, h('b', { style: 'color:var(--gold)' }, `${hinkalOnly.faked} of ${hinkalOnly.n}`), ' payments made only through Hinkal got one.')),
+    h('div', { class: 'stat-row' }, n1,
+      h('div', {}, h('p', { class: 'stat-txt' }, h('b', {}, 'of public payments'), ' got a fake copy within 20 minutes'),
+        h('p', { class: 'stat-sub' }, `middle of ${RUNS.length} counts, ${Math.round(RUN_LOW)}% to ${Math.round(RUN_HIGH)}%`))),
+    h('hr', { class: 'stat-hr' }),
+    h('div', { class: 'stat-row' }, n2,
+      h('div', {}, h('p', { class: 'stat-txt' }, h('b', {}, 'of payments made only through Hinkal')),
+        h('p', { class: 'stat-sub' }, `${hinkalOnly.faked} of ${hinkalOnly.n} got one`))),
     compact ? null : h('div', { class: 'row small' }, h('span', { class: 'muted' }, 'Every pair opens on BscScan.'), h('a', { class: 'scan-link', href: '#/proof' }, 'See the proof')));
   countUp(n1, RUN_MEDIAN, { suffix: '%' });
   countUp(n2, hinkalOnly.n ? (100 * hinkalOnly.faked) / hinkalOnly.n : 0, { suffix: '%' });
@@ -87,6 +89,29 @@ function heroTitle() {
   return h('h1', { class: play ? 'trail-title play' : 'trail-title' },
     'Pay someone without ',
     h('span', { class: 'trail-wrap' }, 'leaving ', letters, h('span', { class: 'sr' }, 'a trail.'), h('span', { class: 'trail-line', 'aria-hidden': 'true' })));
+}
+
+// The Arrives box on Pay: the window on one line, a thin bar from now to the latest time
+// with the window filled in, and the reason next to a shield.
+const ARRIVE_WHY = {
+  instant: ['Fastest, but the easiest to match to your deposit', 'low'],
+  standard: ['Random wait, so no one can match it to your deposit', 'ok'],
+  delay: ['Your time, far from your deposit', 'ok'],
+  split: ['Two unequal parts, neither matches your deposit', 'ok'],
+};
+function arriveBox(mode, opt) {
+  const pick = mode === 'delay' && opt.delay === 'at' && !opt.at;
+  const e = pick ? null : etaParts(mode, opt);
+  const [why, tone] = ARRIVE_WHY[mode] || ARRIVE_WHY.standard;
+  const left = e ? Math.round(e.bar.from * 100) : 0;
+  return h('div', { class: 'arrive' },
+    h('div', { class: 'arrive-top' }, h('span', { class: 'arrive-label', html: ICON.clock + '<span>Arrives</span>' }), e ? h('span', { class: 'arrive-rel' }, e.rel) : null),
+    h('b', { class: 'arrive-main' }, pick ? 'Pick a time' : e.main),
+    e ? h('div', { class: 'arrive-bar', role: 'img', 'aria-label': `Arrives ${e.rel}` },
+      h('i', { class: e.bar.fixed ? 'pin' : 'win', style: e.bar.fixed ? 'left:calc(100% - 4px)' : `left:${left}%;width:${100 - left}%` }),
+      h('span', { class: 'now' })) : null,
+    e ? h('div', { class: 'arrive-ends' }, h('span', {}, 'Now'), h('span', {}, timeOf(e.end))) : null,
+    h('div', { class: `arrive-why ${tone}` }, h('span', { html: ICON.shield }), h('span', {}, why)));
 }
 
 // ---------- Pay (home) ----------
@@ -164,8 +189,7 @@ export async function home(node) {
     netWrap.hidden = !(checkRecipient(input.value).ok && a > 0);
     go.disabled = !ok || over || (mode === 'delay' && delayOpt.delay === 'at' && !delayOpt.at);
     sum.replaceChildren(
-      h('div', { class: 'arrive' }, h('span', { class: 'muted' }, 'Arrives'), h('b', {}, mode === 'delay' && delayOpt.delay === 'at' && !delayOpt.at ? 'Pick a time' : etaText(mode, delayOpt)),
-        h('span', { class: 'tiny muted' }, mode === 'instant' ? 'Fastest, but easiest to link to your deposit.' : mode === 'split' ? 'Two unequal parts, so neither matches your deposit.' : mode === 'delay' ? 'Your time, far from your deposit.' : 'A random wait, so no one can match it to your deposit.')),
+      arriveBox(mode, delayOpt),
       ...(a > 0 ? [h('div', { class: 'row' }, h('span', {}, 'Hinkal fee (0.25%)'), h('span', {}, `${fmtUsd(a * FEE)} USDT`)),
         h('div', { class: 'row' }, h('span', {}, `Relayer fee${mode === 'split' ? ' x2' : ''}`), h('span', { class: 'muted' }, 'priced when you send')),
         h('div', { class: 'row' }, h('span', {}, 'You deposit'), h('b', {}, `${fmtUsd(a * (1 + FEE))} USDT + relayer fee`)),
@@ -211,8 +235,9 @@ export async function home(node) {
   }
 
   input.addEventListener('input', onAddr);
-  amt.addEventListener('input', () => { amt.value = amt.value.replace(',', '.').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').replace(/^0+(?=\d)/, '').replace(/(\.\d{6})\d+$/, '$1'); refresh(); });
+  amt.addEventListener('input', () => { amt.value = amt.value.replace(',', '.').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').replace(/^0+(?=\d)/, '').replace(/^(\d{9})\d+/, '$1').replace(/(\.\d{6})\d+$/, '$1'); refresh(); });
   go.addEventListener('click', () => {
+    if (mode === 'delay' && delayOpt.delay === 'at') { setAt(); if (!delayOpt.at) return; }
     sessionStorage.setItem(DRAFT, JSON.stringify({ to: checkRecipient(input.value).address, amount: amt.value, mode, delay: delayOpt }));
     location.hash = '#/preview';
   });
@@ -232,7 +257,7 @@ export async function home(node) {
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'amt' }, 'Amount'), h('div', { class: 'amount' }, amt, h('span', { class: 'unit' }, 'USDT')), balEl),
           h('div', { class: 'field' }, h('span', { class: 'label' }, 'How it pays'), modeSeg, modeNote, delayBox),
           sum, netWrap, go,
-          h('p', { class: 'tiny muted', style: 'margin:0;text-align:center' }, 'Getting paid? ', h('a', { href: '#/getpaid' }, 'Make a pay-me link'), ' so people never copy your address from their history.'))),
+          h('a', { class: 'paylink-chip', href: '#/getpaid' }, h('span', { class: 'pc-icon', html: ICON.link }), h('span', { class: 'pc-text' }, h('b', {}, 'Getting paid? Make a pay-me link'), h('span', {}, 'People pay you without copying your address')), h('span', { class: 'pc-go', html: ICON.arrow })))),
       h('div', { class: 'stack' }, statCard(),
         h('section', { class: 'card' }, h('p', { class: 'label' }, 'How it works'),
           h('ol', { class: 'steps', style: 'margin-top:12px' },
@@ -320,6 +345,7 @@ export async function preview(node) {
     msg.replaceChildren(pr.el, feeLine);
     try {
       pr.to(0);
+      if (!navigator.onLine) throw new Error('You are offline. Nothing was sent. Try again when you are back online.');
       await ensureConnected();
       const [usdt, bnb] = await Promise.all([tokenBalance(USDT, session.address), bnbBalance(session.address)]);
       if (Number(usdt / 10n ** 12n) / 1e6 < amount * (1 + FEE)) throw new Error('Not enough USDT in this wallet for that amount plus the 0.25% fee.');
@@ -331,6 +357,7 @@ export async function preview(node) {
       const nPay = mode === 'split' ? 2 : 1;
       if (relayer !== null && Number(usdt / 10n ** 12n) / 1e6 < amount * (1 + FEE) + relayer * nPay) throw new Error(`Not enough USDT for this amount plus Hinkal's fees (about ${fmtUsd(amount * (1 + FEE) + relayer * nPay)} USDT in total).`);
       if (relayer !== null) feeLine.replaceChildren(`Hinkal priced it: 0.25% (${fmtUsd(amount * FEE)} USDT) + relayer fee ${fmtUsd(relayer)} USDT${nPay > 1 ? ' x2' : ''} = about ${fmtUsd(amount * (1 + FEE) + relayer * nPay)} USDT to deposit.`);
+      if (mode === 'delay' && delayOpt.delay === 'at' && (!delayOpt.at || delayOpt.at < Date.now() + 4 * 60000)) throw new Error('The time you picked is too close or has passed. Go back and pick a new time.');
       const completionTime = completionFor(mode, delayOpt);
       const parts = mode === 'split' ? splitParts(d.amount) : null;
       const block = await head();
@@ -626,17 +653,20 @@ export async function scan(node, addr) {
   const input = h('input', { class: 'input', placeholder: '0x... any BNB address', value: addr || '', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'BNB address to scan' });
   const hours = h('select', { class: 'input', style: 'max-width:160px;font-family:var(--sans)', 'aria-label': 'How far back' }, [6, 24, 72].map((x) => h('option', { value: x, selected: x === 24 }, x === 72 ? 'Last 3 days' : `Last ${x} hours`)));
   const out = h('div', { 'aria-live': 'polite' });
+  let runId = 0, left = false;
   const run = async () => {
+    const mine = ++runId;
     const r = checkRecipient(input.value);
     if (!r.ok) { out.replaceChildren(h('p', { class: 'note' }, r.reason)); return; }
     if (location.hash !== `#/scan/${r.address}`) history.replaceState(null, '', `#/scan/${r.address}`);
     const bar = h('div', { class: 'bar' }, h('i', { style: 'background:var(--gold);transform:scaleX(0);animation:none;transition:transform .3s' }));
     out.replaceChildren(h('div', { class: 'card stack' }, h('p', { class: 'muted small', style: 'margin:0' }, 'Reading this wallet from BNB Chain...'), bar, h('div', { class: 'skeleton', style: 'height:220px' })));
     try {
-      const res = await scanWallet(r.address, { hours: Number(hours.value), onProgress: (p) => { bar.firstChild.style.transform = `scaleX(${p})`; } });
+      const res = await scanWallet(r.address, { hours: Number(hours.value), onProgress: (p) => { if (mine === runId) bar.firstChild.style.transform = `scaleX(${p})`; } });
+      if (mine !== runId || left) return; // a newer scan started, or you left the page
       store.addEvent({ type: 'scan', wallet: res.wallet, payments: res.payments.length, fakes: res.payments.reduce((n, p) => n + p.fakes.length, 0) });
       showScan(out, res);
-    } catch (e) { out.replaceChildren(h('p', { class: 'alert' }, 'Could not read BNB Chain right now. The public data servers may be busy. Try again in a minute, or pick a shorter time.')); }
+    } catch (e) { if (mine !== runId || left) return; out.replaceChildren(h('p', { class: 'alert' }, 'Could not read BNB Chain right now. The public data servers may be busy. Try again in a minute, or pick a shorter time.')); }
   };
   node.append(
     h('h1', {}, 'Scan a wallet'), h('p', { class: 'lede' }, 'See every fake that scammers planted after its payments. Any BNB wallet. No login, no wallet connect needed.'),
@@ -644,6 +674,7 @@ export async function scan(node, addr) {
     example ? h('p', { class: 'small muted' }, 'Or try a real wallet from our count: ', h('button', { class: 'linkbtn', onclick: () => { input.value = example.payer; hours.value = '72'; run(); } }, 'one that got faked after a payment on BNB')) : null,
     h('div', { style: 'height:16px' }), out);
   if (addr) run();
+  return () => { left = true; runId++; };
 }
 
 function showScan(out, res) {
@@ -675,6 +706,26 @@ function showScan(out, res) {
 }
 
 // ---------- Proof ----------
+// "How fast and what kind": a tiny timeline of when the first fake lands, then the kinds of fake.
+function fastCard(kinds) {
+  const q = P.quartile_seconds_to_first_fake[0], med = P.median_seconds_to_first_fake;
+  const max = Math.max(180, Math.ceil((med * 1.5) / 60) * 60);
+  const at = (s) => `${Math.min(100, (100 * s) / max).toFixed(1)}%`;
+  const kind = (icon, label, n) => h('div', { class: 'kind-row' }, h('span', { class: 'kind-ic', html: icon }), h('span', {}, label), h('b', {}, n));
+  return h('section', { class: 'card stack' }, h('p', { class: 'label' }, 'How fast and what kind'),
+    h('div', { class: 'fast-line', role: 'img', 'aria-label': `A quarter of fakes landed within ${mmss(q)}, half within ${mmss(med)} of the payment.` },
+      h('div', { class: 'fl-track' }, h('i', { class: 'fl-fill', style: `width:${at(med)}` }),
+        h('span', { class: 'fl-mark q', style: `left:${at(q)}` }), h('span', { class: 'fl-mark m', style: `left:${at(med)}` })),
+      h('div', { class: 'fl-labels' },
+        h('span', { class: 'fl-lab', style: `left:${at(q)}` }, h('b', {}, mmss(q)), h('small', {}, 'a quarter')),
+        h('span', { class: 'fl-lab', style: `left:${at(med)}` }, h('b', {}, mmss(med)), h('small', {}, 'half'))),
+      h('div', { class: 'fl-ends' }, h('span', {}, 'Payment'), h('span', {}, `${max / 60} min`))),
+    h('div', { class: 'kinds' },
+      kind(ICON.coin, 'Fake token named like a stablecoin', kinds.fake_token || 0),
+      kind(ICON.feather, 'Tiny real transfer', kinds.tiny || 0),
+      kind(ICON.zero, 'Zero value transfer', kinds.zero_value || 0)));
+}
+
 export async function proof(node) {
   const pct = (a, b) => (b ? (100 * a) / b : 0);
   const bar = (label, n, total, color) => h('div', {}, h('div', { class: 'row' }, h('b', {}, label), h('b', { style: `color:${color}` }, `${n} of ${total}`)),
@@ -684,16 +735,19 @@ export async function proof(node) {
     h('div', { class: 'stack' },
       h('h1', {}, 'The count'),
       h('p', { class: 'lede' }, `Real BNB Chain payments, ${HK.lookback_days} days to ${dateOf(Date.parse(proofData.run_finished))}. Public data only. Anyone can run it again.`),
-      h('section', { class: 'card stack' },
-        bar(`Public payments, $${P.amount_range_usd[0]} to $${P.amount_range_usd[1]}, faked`, P.payee_faked, P.payments, 'var(--red)'),
-        bar('Payments made only through Hinkal, faked', hinkalOnly.faked, hinkalOnly.n, 'var(--gold)'),
-        h('p', { class: 'small muted', style: 'margin:0' }, `Faked means a copy of the payee (same first 4 and last 4 characters) landed in the payer's history within ${proofData.window_minutes} minutes.`)),
-      h('section', { class: 'card kv' }, h('p', { class: 'label' }, 'How fast and what kind'),
-        h('div', { class: 'row' }, h('span', {}, 'Median wait for the first fake'), h('b', {}, mmss(P.median_seconds_to_first_fake))),
-        h('div', { class: 'row' }, h('span', {}, 'A quarter came within'), h('b', {}, mmss(P.quartile_seconds_to_first_fake[0]))),
-        h('div', { class: 'row' }, h('span', {}, 'Fake token named like a stablecoin'), h('b', {}, kinds.fake_token || 0)),
-        h('div', { class: 'row' }, h('span', {}, 'Tiny real transfer'), h('b', {}, kinds.tiny || 0)),
-        h('div', { class: 'row' }, h('span', {}, 'Zero value transfer'), h('b', {}, kinds.zero_value || 0))),
+      h('div', { class: 'stack', style: 'gap:12px' },
+      h('div', { class: 'vs' },
+        h('section', { class: 'vs-card bad' },
+          h('p', { class: 'vs-k' }, 'Public payments'),
+          h('p', { class: 'vs-n' }, `${Math.round(RUN_MEDIAN)}%`, h('span', {}, ' faked')),
+          h('p', { class: 'vs-sub' }, `middle of ${RUNS.length} counts, ${Math.round(RUN_LOW)}% to ${Math.round(RUN_HIGH)}%`)),
+        h('section', { class: 'vs-card good' },
+          h('span', { class: 'vs-tick', html: ICON.tick }),
+          h('p', { class: 'vs-k' }, 'Only through Hinkal'),
+          h('p', { class: 'vs-n' }, `${Math.round(pct(hinkalOnly.faked, hinkalOnly.n))}%`, h('span', {}, ' faked')),
+          h('p', { class: 'vs-sub' }, `${hinkalOnly.faked} of ${hinkalOnly.n} payments`))),
+      h('p', { class: 'small muted', style: 'margin:2px 2px 0' }, `The latest count found ${P.payee_faked} of ${P.payments} public payments ($${P.amount_range_usd[0]} to $${P.amount_range_usd[1]}) faked; every count is listed below. Faked means a copy of the payee (same first 4 and last 4 characters) landed in the payer's history within ${proofData.window_minutes} minutes.`)),
+      fastCard(kinds),
       h('section', { class: 'card stack' }, h('p', { class: 'label' }, 'Limits we found'),
         h('div', {}, h('h3', {}, 'Timing'), h('p', { class: 'small muted', style: 'margin:0' }, `${HK.payouts_with_one_matching_deposit} of ${HK.payouts_matched_to_a_deposit} Hinkal payouts matched just one deposit by amount and time. Median gap: ${HK.median_minutes_deposit_to_payout} minutes. Spoofless adds a random delay.`)),
         h('div', {}, h('h3', {}, 'Mixing public and private'), h('p', { class: 'small muted', style: 'margin:0' }, `${hinkalAlsoPublic} Hinkal payer also paid the same person in public, and got faked. Spoofless warns you about this.`)),
@@ -802,7 +856,7 @@ export async function notFound(node) {
 // ---------- Pay-me link ----------
 // The person being paid makes a link with their address in it and sends it to the payer.
 // The payer opens it and Pay fills in that address, so nobody copies an address out of a wallet history.
-const cleanNote = (t) => String(t || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/0x[0-9a-fA-F]{6,}/g, '[address removed]').trim().slice(0, 60);
+const cleanNote = (t) => String(t || '').replace(/[\u0000-\u001f\u007f<>\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/0x[0-9a-fA-F]{6,}/g, '[address removed]').trim().slice(0, 60);
 const cleanAmt = (t) => { const n = parseFloat(String(t || '').replace(',', '.')); return n > 0 && n < 1e9 ? String(Math.round(n * 100) / 100) : ''; };
 export const payLink = (address, amount, note) => `${location.origin}${location.pathname}#/p/${address}/${cleanAmt(amount)}/${encodeURIComponent(cleanNote(note))}`;
 
@@ -836,7 +890,7 @@ export function getPaid(node) {
       h('p', { class: 'tiny muted', style: 'margin:0' }, 'Send it yourself, straight to the person paying you. Anyone can make a link, so they should only pay one that came from you.'));
   }
   for (const el of [addr, note]) el.addEventListener('input', paint);
-  amt.addEventListener('input', () => { amt.value = amt.value.replace(',', '.').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').replace(/(\.\d{2})\d+$/, '$1'); paint(); });
+  amt.addEventListener('input', () => { amt.value = amt.value.replace(',', '.').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').replace(/^(\d{9})\d+/, '$1').replace(/(\.\d{2})\d+$/, '$1'); paint(); });
   const offWallet = onWallet(() => { if (!addr.value && session.address) { addr.value = session.address; paint(); } });
   node.append(
     h('section', { class: 'grid two' },

@@ -103,6 +103,13 @@ const s = (d, extra = '') => `<svg viewBox="0 0 24 24" width="24" height="24" fi
 export const ICON = {
   wallet: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="4" y="8" width="16" height="11" rx="2.5"/><circle cx="16" cy="13.5" r="1.2" fill="currentColor" stroke="none"/></svg>',
   chevron: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+  clock: s('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  shield: s('<path d="M12 3.5 5 6.2v5.3c0 4.4 3 7.6 7 9 4-1.4 7-4.6 7-9V6.2z"/><path d="m9 12 2 2 4-4"/>'),
+  coin: s('<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5h3.2a1.6 1.6 0 0 1 0 3.2H10.5h2.6a1.6 1.6 0 0 1 0 3.2H9.5M11 8v1.5M11 16v1.5"/>'),
+  feather: s('<path d="M19 5c-6 0-11 4.5-11 11v3"/><path d="M8 16h6M19 5c0 6-3.5 10-9 11"/>'),
+  zero: s('<ellipse cx="12" cy="12" rx="5.5" ry="8"/><path d="m7.5 17 9-10"/>'),
+  tick: s('<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/>'),
+  arrow: s('<path d="M5 12h14M13 6l6 6-6 6"/>'),
   link: s('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
   pay: s('<circle cx="12" cy="12" r="9"/><path d="M9 15l6-6M10 9h5v5"/>'),
   scan: s('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l5.5-5.5"/>'),
