@@ -7,6 +7,7 @@ import { checkPasted, scanWallet, fakesSince, tokenBalance, bnbBalance, networkM
 import { checkRecipient, connectHinkal, sendPrivately, waitForPayout, recoverStuck } from './privateSend.js';
 import proofData from './data/proof.json';
 import RUNS from './data/runs.json';
+import { savedFor, savedScan } from './snapshot.js';
 
 const P = proofData.public, HK = proofData.hinkal;
 const hinkalAlsoPublic = (HK.faked_examples || []).filter((x) => x.also_paid_in_public).length;
@@ -655,33 +656,53 @@ export async function scan(node, addr) {
   const example = P.examples?.[0];
   const input = h('input', { class: 'input', placeholder: '0x... any BNB address', value: addr || '', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'BNB address to scan' });
   const hours = h('select', { class: 'input', style: 'max-width:160px;font-family:var(--sans)', 'aria-label': 'How far back' }, [6, 24, 72].map((x) => h('option', { value: x, selected: x === 24 }, x === 72 ? 'Last 3 days' : `Last ${x} hours`)));
-  const out = h('div', { 'aria-live': 'polite' });
+  const go = h('button', { class: 'btn primary', type: 'button' }, 'Scan');
+  const out = h('div', { 'aria-live': 'polite', class: 'scan-out' });
   let runId = 0, left = false;
-  const run = async () => {
+  // aroundTx: scan only the 20 minutes after that payment (the sample wallet from our count).
+  const run = async ({ aroundTx = null } = {}) => {
     const mine = ++runId;
     const r = checkRecipient(input.value);
     if (!r.ok) { out.replaceChildren(h('p', { class: 'note' }, r.reason)); return; }
     if (location.hash !== `#/scan/${r.address}`) history.replaceState(null, '', `#/scan/${r.address}`);
-    const bar = h('div', { class: 'bar' }, h('i', { style: 'background:var(--gold);transform:scaleX(0);animation:none;transition:transform .3s' }));
-    out.replaceChildren(h('div', { class: 'card stack' }, h('p', { class: 'muted small', style: 'margin:0' }, 'Reading this wallet from BNB Chain...'), bar, h('div', { class: 'skeleton', style: 'height:220px' })));
+    const fill = h('i', { style: 'background:var(--gold);transform:scaleX(0);animation:none;transition:transform .3s;transform-origin:left' });
+    const what = h('p', { class: 'muted small', style: 'margin:0' }, 'Reading this wallet from BNB Chain...');
+    out.replaceChildren(h('div', { class: 'card stack' }, what, h('div', { class: 'bar' }, fill), h('div', { class: 'skeleton', style: 'height:160px' })));
+    out.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    go.disabled = true;
     try {
-      const res = await scanWallet(r.address, { hours: Number(hours.value), onProgress: (p) => { if (mine === runId) bar.firstChild.style.transform = `scaleX(${p})`; } });
+      const res = await scanWallet(r.address, { hours: Number(hours.value), aroundTx, onProgress: (p, text) => { if (mine !== runId) return; fill.style.transform = `scaleX(${p})`; if (text) what.textContent = text; } });
       if (mine !== runId || left) return; // a newer scan started, or you left the page
       store.addEvent({ type: 'scan', wallet: res.wallet, payments: res.payments.length, fakes: res.payments.reduce((n, p) => n + p.fakes.length, 0) });
       showScan(out, res);
-    } catch (e) { if (mine !== runId || left) return; out.replaceChildren(h('p', { class: 'alert' }, 'Could not read BNB Chain right now. The public data servers may be busy. Try again in a minute, or pick a shorter time.')); }
+    } catch (e) {
+      if (mine !== runId || left) return;
+      // For the wallet from our count, show what the count found, clearly marked as saved.
+      if (savedFor(r.address)) { showScan(out, savedScan(r.address), { failedLive: true }); return; }
+      out.replaceChildren(h('div', { class: 'alert stack' }, h('b', {}, 'Could not read BNB Chain right now.'),
+        h('p', { class: 'small', style: 'margin:0' }, 'The free public servers are busy or refused this search. Nothing is wrong with this wallet. Try again in a minute, or pick a shorter time.'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => run({ aroundTx }) }, 'Try again')));
+    } finally { if (mine === runId) go.disabled = false; }
   };
+  go.addEventListener('click', () => run());
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { input.blur(); run(); } });
   node.append(
     h('h1', {}, 'Scan a wallet'), h('p', { class: 'lede' }, 'See every fake that scammers planted after its payments. Any BNB wallet. No login, no wallet connect needed.'),
-    h('div', { class: 'card stack' }, h('label', { class: 'label' }, 'BNB address'), input, h('div', { class: 'row', style: 'flex-wrap:wrap' }, hours, h('button', { class: 'btn primary', onclick: run }, 'Scan'))),
-    example ? h('p', { class: 'small muted' }, 'Or try a real wallet from our count: ', h('button', { class: 'linkbtn', onclick: () => { input.value = example.payer; hours.value = '72'; run(); } }, 'one that got faked after a payment on BNB')) : null,
+    h('div', { class: 'card stack' }, h('label', { class: 'label' }, 'BNB address'), input, h('div', { class: 'row', style: 'flex-wrap:wrap' }, hours, go)),
+    example ? h('p', { class: 'small muted' }, 'Or try a real wallet from our count: ', h('button', { class: 'linkbtn', onclick: () => { input.value = example.payer; run({ aroundTx: example.payment_tx }); } }, 'one that got faked after a payment on BNB')) : null,
     h('div', { style: 'height:16px' }), out);
-  if (addr) run();
+  if (addr) run(savedFor(addr) && example && addr.toLowerCase() === example.payer ? { aroundTx: example.payment_tx } : {});
   return () => { left = true; runId++; };
 }
 
-function showScan(out, res) {
-  if (!res.payments.length) { out.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'No USDT or USDC payments in this window'), h('p', { class: 'muted', style: 'margin:0' }, 'Try a longer time range.'))); return; }
+function showScan(out, res, { failedLive = false } = {}) {
+  const span = res.saved ? 'in our Dec 23 count' : res.around ? 'in the 20 minutes after the payment from our count' : `in the last ${res.hours === 72 ? '3 days' : res.hours + ' hours'}`;
+  const savedNote = res.saved ? h('p', { class: 'note', html: `${ICON.warn}<span>${failedLive ? 'Live BNB data could not be read just now, so this is ' : 'This is '}the saved result from our count on Dec 23, not a live read.</span>` }) : null;
+  if (!res.payments.length) {
+    out.replaceChildren(h('div', { class: 'scan-empty' }, h('span', { class: 'se-icon', html: ICON.clock }),
+      h('div', {}, h('b', {}, 'No USDT or USDC payments from this wallet'), h('p', { class: 'small muted', style: 'margin:2px 0 0' }, `Nothing to check ${span}. Pick a longer time, or scan the wallet that sent the payment.`))));
+    return;
+  }
   let idx = 0;
   const box = h('div');
   const paint = () => {
@@ -704,7 +725,8 @@ function showScan(out, res) {
     if (p.fakes.length) pick(p.fakes[0], 0);
   };
   const total = res.payments.reduce((s, p) => s + p.fakes.length, 0);
-  out.replaceChildren(h('p', { class: 'small' }, h('b', {}, `${res.payments.length} payment${res.payments.length > 1 ? 's' : ''}, ${total} fake${total === 1 ? '' : 's'}`), ` in the last ${res.hours} hours. `, h('a', { class: 'scan-link', href: addrUrl(res.wallet), target: '_blank', rel: 'noopener' }, h('span', { html: ICON.external }), 'Wallet on BscScan')), box);
+  const clean = !total ? h('div', { class: 'scan-clean' }, h('span', { class: 'sc-icon', html: ICON.tick }), h('div', {}, h('b', {}, 'No fakes found'), h('p', { class: 'small', style: 'margin:2px 0 0' }, `${res.payments.length} payment${res.payments.length > 1 ? 's' : ''} checked ${span}. No look-alike address showed up in the 20 minutes after any of them.`))) : null;
+  out.replaceChildren(savedNote || '', clean || '', h('p', { class: 'small' }, h('b', {}, `${res.payments.length} payment${res.payments.length > 1 ? 's' : ''}, ${total} fake${total === 1 ? '' : 's'}`), ` ${span}.${res.more ? ' Showing the newest 25.' : ''} `, h('a', { class: 'scan-link', href: addrUrl(res.wallet), target: '_blank', rel: 'noopener' }, h('span', { html: ICON.external }), 'Wallet on BscScan')), box);
   paint();
 }
 

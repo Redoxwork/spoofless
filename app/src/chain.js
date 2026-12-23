@@ -19,6 +19,13 @@ export const HINKAL_POOL = '0x7cb60446d7635c68edf1c568cac74a1f98c1cfa4';
 const ONE = 10n ** 18n;
 
 let cur = 0, id = 1;
+// What public servers say when a log search covers too many blocks or results.
+const RANGE_RE = /range|limit|too many|exceed|10000|too large|too wide|max(imum)? ?block|block.*(span|count)/i;
+// The biggest block span that worked this visit. Public servers differ (some allow 50,000, some 5,000).
+let spanCap = Infinity;
+// A server that fails twice in a row (down, refused, too slow) is skipped for the rest of the visit.
+const fails = new Map();
+const failed = (u) => { const n = (fails.get(u) || 0) + 1; fails.set(u, n); if (n >= 2 && dead.size < RPCS.length - 1) dead.add(u); };
 const dead = new Set();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -30,13 +37,14 @@ async function call(method, params, tries = 6) {
     if (!live.length) { dead.clear(); }
     const url = (live.length ? live : RPCS)[cur++ % (live.length || RPCS.length)];
     try {
-      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: id++, method, params }), signal: AbortSignal.timeout(20000) });
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: id++, method, params }), signal: AbortSignal.timeout(12000) });
       if (res.status === 429) { await sleep(1200); throw new Error('busy'); }
-      if (!res.ok) { if (res.status === 403) dead.add(url); throw new Error(`HTTP ${res.status}`); }
+      if (!res.ok) { if (res.status === 403) dead.add(url); else failed(url); throw new Error(`HTTP ${res.status}`); }
       const out = await res.json();
       if (out.error) throw new Error(out.error.message || 'rpc error');
+      fails.delete(url);
       return out.result;
-    } catch (e) { last = e; if (method === 'eth_getLogs' && /range|limit|too many|exceed/i.test(e.message)) throw e; await sleep(250 * (i + 1)); }
+    } catch (e) { last = e; if (e.name === 'TimeoutError' || e.name === 'TypeError') failed(url); if (method === 'eth_getLogs' && RANGE_RE.test(e.message)) throw e; await sleep(250 * (i + 1)); }
   }
   throw last;
 }
@@ -50,20 +58,29 @@ async function logs(filter, from, to, depth = 0) {
   catch (e) {
     // Split only when the server says the range is too big. Any other failure (down, offline, 500)
     // is thrown at once; splitting it would fire thousands of requests at a dead server.
-    if (from >= to || depth > 14 || !/range|limit|too many|exceed|10000|block/i.test(String(e.message))) throw e;
+    if (from >= to || depth > 14 || !RANGE_RE.test(String(e.message))) throw e;
+    spanCap = Math.min(spanCap, Math.max(500, Math.floor((to - from + 1) / 2)));
     const mid = Math.floor((from + to) / 2);
     return [...await logs(filter, from, mid, depth + 1), ...await logs(filter, mid + 1, to, depth + 1)];
   }
 }
 
-export async function logsChunked(filter, from, to, chunk = 5000, onProgress) {
+// Reads logs over a block range in steps, a few steps at a time. The step size shrinks to what the
+// servers accept (see spanCap), and results come back in any order.
+export async function logsChunked(filter, from, to, chunk = 5000, onProgress, parallel = 3) {
   const out = [];
   const total = to - from + 1;
-  for (let s = from; s <= to; s += chunk) {
-    const e = Math.min(to, s + chunk - 1);
-    out.push(...await logs(filter, s, e));
-    onProgress && onProgress(Math.min(1, (e - from + 1) / total));
+  let next = from, done = 0;
+  async function worker() {
+    while (next <= to) {
+      const s = next, e = Math.min(to, s + Math.min(chunk, spanCap) - 1);
+      next = e + 1;
+      out.push(...await logs(filter, s, e));
+      done += e - s + 1;
+      onProgress && onProgress(Math.min(1, done / total));
+    }
   }
+  await Promise.all(Array.from({ length: Math.max(1, parallel) }, worker));
   return out;
 }
 
@@ -136,32 +153,55 @@ export async function checkPasted(wallet, pasted, { hours = 72, onProgress } = {
 }
 
 // ---- Scan any wallet: its recent payments and the fakes that followed ----
-export async function scanWallet(addr, { hours = 24, windowMin = 20, onProgress } = {}) {
+// Scan a wallet for fakes after its payments. Two light steps instead of one heavy one, so public
+// servers can answer from a phone:
+// 1. Find the wallet's USDT and USDC payments (a search limited to those two tokens).
+// 2. For each payment (newest 25), read only the 20 minutes after it, where fakes land.
+// With aroundTx, scan just the 20 minutes after that one payment (used for the sample wallet).
+export async function scanWallet(addr, { hours = 24, windowMin = 20, onProgress, aroundTx } = {}) {
   if (OFFLINE) return savedScan(addr);
   const w = addr.toLowerCase();
+  const say = (p, text) => onProgress && onProgress(p, text);
+  say(0.02, 'Reading BNB Chain...');
   const spb = await secondsPerBlock();
-  const to = await head();
-  const from = Math.max(1, to - Math.floor((hours * 3600) / spb));
+  const now = await head();
   const W = Math.ceil((windowMin * 60) / spb);
-  const [outgoing, incoming] = await Promise.all([
-    logsChunked({ topics: [TRANSFER, pad(w)] }, from, to, 20000, (p) => onProgress && onProgress(p / 2)),
-    logsChunked({ topics: [TRANSFER, null, pad(w)] }, from, to, 20000, (p) => onProgress && onProgress(0.5 + p / 2)),
-  ]);
-  const all = [...outgoing, ...incoming].map(parse).filter(Boolean);
-  const payments = all.filter((t) => t.from === w && REAL.has(t.token) && t.value >= ONE);
-  const seen = new Set();
-  const result = [];
-  for (const pay of payments) {
-    if (seen.has(pay.to)) continue; seen.add(pay.to);
+  let from, to;
+  if (aroundTx) {
+    const rc = await call('eth_getTransactionReceipt', [aroundTx]);
+    if (!rc) throw new Error('payment not found');
+    from = Number(BigInt(rc.blockNumber)); to = from;
+  } else { to = now; from = Math.max(1, to - Math.floor((hours * 3600) / spb)); }
+  say(0.05, 'Finding payments...');
+  const sent = await logsChunked({ address: [USDT, USDC], topics: [TRANSFER, pad(w)] }, from, to, 50000, (p) => say(0.05 + p * 0.45, 'Finding payments...'));
+  const pays = sent.map(parse).filter((t) => t && t.from === w && REAL.has(t.token) && t.value >= ONE).sort((a, b) => b.block - a.block);
+  const seen = new Set(), list = [];
+  for (const p of pays) { if (seen.has(p.to)) continue; seen.add(p.to); list.push(p); if (list.length >= 25) break; }
+  // Merge the 20-minute windows after each payment, so overlapping ones are read once.
+  const spans = list.map((p) => [p.block + 1, Math.min(now, p.block + W)]).filter(([a, b]) => b >= a).sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const sp of spans) { const last = merged[merged.length - 1]; if (last && sp[0] <= last[1] + 1) last[1] = Math.max(last[1], sp[1]); else merged.push([...sp]); }
+  const around = [];
+  for (let i = 0; i < merged.length; i++) {
+    const [a, b] = merged[i];
+    say(0.5 + (0.5 * i) / Math.max(1, merged.length), `Checking ${list.length} payment${list.length === 1 ? '' : 's'} for fakes...`);
+    const [o, n] = await Promise.all([logsChunked({ topics: [TRANSFER, pad(w)] }, a, b, 5000), logsChunked({ topics: [TRANSFER, null, pad(w)] }, a, b, 5000)]);
+    around.push(...o, ...n);
+  }
+  say(1, 'Done');
+  const all = around.map(parse).filter(Boolean);
+  const result = list.map((pay) => {
     const fakes = all.filter((t) => t.block > pay.block && t.block <= pay.block + W && (t.from === w || t.to === w))
       .map((t) => ({ t, other: t.from === w ? t.to : t.from }))
       .map((x) => ({ ...x, level: nearFake(x.other, pay.to) }))
       .filter(({ level }) => level)
-      .map(({ t, other, level }) => ({ fake: other, level, tx: t.tx, sec: Math.round((t.block - pay.block) * spb), kind: kindOf(t, w) }));
-    result.push({ payee: pay.to, amount: usd(pay.value), token: pay.token === USDT ? 'USDT' : 'USDC', tx: pay.tx, block: pay.block, fakes });
-  }
+      .filter((x, i, arr) => arr.findIndex((y) => y.t.tx === x.t.tx && y.other === x.other) === i)
+      .map(({ t, other, level }) => ({ fake: other, level, tx: t.tx, sec: Math.round((t.block - pay.block) * spb), kind: kindOf(t, w) }))
+      .sort((a, b) => a.sec - b.sec);
+    return { payee: pay.to, amount: usd(pay.value), token: pay.token === USDT ? 'USDT' : 'USDC', tx: pay.tx, block: pay.block, fakes };
+  });
   result.sort((a, b) => b.fakes.length - a.fakes.length || b.block - a.block);
-  return { wallet: w, hours, payments: result, spb };
+  return { wallet: w, hours: aroundTx ? null : hours, around: !!aroundTx, payments: result, spb, more: pays.length > list.length };
 }
 
 // ---- After a send: count fakes of the payee landing in the sender's history ----

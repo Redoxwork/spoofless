@@ -554,3 +554,12 @@ a.pill-btn[href="#/connect"] { color: var(--ink); }
 .stat-hr { border: 0; border-top: 1px solid #ebe7dc; margin: 4px 0; }
 .stat-card .scan-link { color: var(--gold-ink); }
 .vs-card.bad .vs-n { color: #b23a2b; } .vs-card.good .vs-n { color: #1d7a45; }
+
+/* Scan results: clear empty and clean states */
+.scan-out { scroll-margin-top: 90px; }
+.scan-clean, .scan-empty { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border-radius: 18px; margin-bottom: 12px; }
+.scan-clean { background: linear-gradient(180deg, #f1faf4, #e3f2e8); box-shadow: inset 0 0 0 1px rgba(31,138,76,.2); color: #17532f; }
+.scan-empty { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.sc-icon, .se-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; }
+.sc-icon { background: #fff; color: var(--green); } .se-icon { background: #f4f1e8; color: var(--sub); }
+.sc-icon svg, .se-icon svg { width: 20px; height: 20px; }
