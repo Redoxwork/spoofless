@@ -24,7 +24,7 @@ function statCard(compact = false) {
   const card = h('section', { class: 'card dark stack', 'aria-label': 'What real BNB data shows' },
     h('p', { class: 'label' }, `${RUNS.length} counts of real BNB payments, ${dateOf(Date.parse(proofData.run_finished))}`),
     h('div', { class: 'row', style: 'align-items:flex-end;flex-wrap:wrap' }, n1,
-      h('p', { style: 'margin:0;flex:1;min-width:200px' }, h('b', {}, 'Of public payments'), ` got a fake copy of the payee in their history within 20 minutes. Middle of ${RUNS.length} counts, which ranged from ${Math.round(RUN_LOW)}% to ${Math.round(RUN_HIGH)}%.`)),
+      h('p', { style: 'margin:0;flex:1;min-width:200px' }, h('b', {}, 'of public payments'), ` got a fake copy of the payee in their history within 20 minutes. Middle of ${RUNS.length} counts, which ranged from ${Math.round(RUN_LOW)}% to ${Math.round(RUN_HIGH)}%.`)),
     h('hr', { style: 'border:0;border-top:1px solid #3a3326;margin:16px 0' }),
     h('div', { class: 'row', style: 'align-items:flex-end;flex-wrap:wrap' }, n2,
       h('p', { style: 'margin:0;flex:1;min-width:200px' }, h('b', { style: 'color:var(--gold)' }, `${hinkalOnly.faked} of ${hinkalOnly.n}`), ' payments made only through Hinkal got one.')),
