@@ -75,6 +75,20 @@ async function ensureConnected() {
   if (session.chainId !== 56) await switchToBnb();
 }
 
+// Hero title: "a trail." fades out letter by letter, like a trail that runs out.
+// The first time per visit, a yellow line draws under it once and then fades away.
+function heroTitle() {
+  const fade = 'a trail.'.split('');
+  const n = fade.length;
+  const play = !reducedMotion() && !sessionStorage.getItem('spoofless.trail');
+  if (play) sessionStorage.setItem('spoofless.trail', '1');
+  const letters = h('span', { class: 'trail-fade', 'aria-hidden': 'true' },
+    fade.map((ch, i) => h('span', { style: `--o:${(1 - (i / (n - 1)) * 0.86).toFixed(2)};--i:${i}` }, ch === ' ' ? '\u00a0' : ch)));
+  return h('h1', { class: play ? 'trail-title play' : 'trail-title' },
+    'Pay someone without ',
+    h('span', { class: 'trail-wrap' }, 'leaving ', letters, h('span', { class: 'sr' }, 'a trail.'), h('span', { class: 'trail-line', 'aria-hidden': 'true' })));
+}
+
 // ---------- Pay (home) ----------
 export async function home(node) {
   const draft = JSON.parse(sessionStorage.getItem(DRAFT) || '{}');
@@ -210,7 +224,7 @@ export async function home(node) {
   node.append(
     h('section', { class: 'grid two' },
       h('div', { class: 'stack' },
-        h('h1', {}, 'Pay someone without ', h('span', { class: 'underline-gold' }, 'leaving a trail.')),
+        heroTitle(),
         h('p', { class: 'lede' }, 'Wallets warn you when a fake address shows up. ', h('b', {}, 'Spoofless gives scammers nothing to copy.')),
         h('div', { class: 'card stack' },
           fromRow, linkBanner,

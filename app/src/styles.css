@@ -454,3 +454,31 @@ a.pill-btn[href="#/connect"] { color: var(--ink); }
 .link-out .link-text { display: block; margin-top: 6px; font: 500 12.5px/1.5 var(--mono); word-break: break-all; color: var(--ink, inherit); }
 .btn > span svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; }
 [hidden] { display: none !important; }
+
+
+/* Hero title: "a trail." fades out letter by letter */
+.trail-wrap { position: relative; display: inline-block; white-space: nowrap; }
+.trail-fade > span { opacity: var(--o); }
+.trail-line { position: absolute; left: 0; right: 0; bottom: .02em; height: .14em; border-radius: 99px; background: var(--gold);
+  transform-origin: left center; transform: scaleX(0); opacity: 0; pointer-events: none; }
+.trail-title.play .trail-line { animation: trail-line 2.4s cubic-bezier(.2,.7,.2,1) .25s forwards; }
+.trail-title.play .trail-fade > span { animation: trail-letter .7s ease calc(.9s + var(--i) * .07s) both; }
+@keyframes trail-line { 0% { transform: scaleX(0); opacity: 1; } 30% { transform: scaleX(1); opacity: 1; } 65% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+@keyframes trail-letter { from { opacity: 1; } to { opacity: var(--o); } }
+@media (max-width: 380px) { .trail-wrap { white-space: normal; } }
+
+/* First-visit logo intro */
+.intro { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 40%, #fbfaf6 0%, #efede6 100%); color: var(--ink, #17150f);
+  animation: intro-out .35s ease 1.05s forwards; }
+.intro-mark { width: 112px; height: 112px; overflow: visible; filter: drop-shadow(0 10px 30px rgba(23,21,15,.10)); }
+.intro .half { transform-box: view-box; animation: .5s cubic-bezier(.3,.7,.2,1) .12s both; }
+.intro .half.l { animation-name: half-l; }
+.intro .half.r { animation-name: half-r; }
+.intro .d { opacity: 0; transform-box: fill-box; transform-origin: center; animation: dot-in .26s ease both; }
+.intro .d1 { animation-delay: .55s; } .intro .d2 { animation-delay: .68s; } .intro .d3 { animation-delay: .81s; }
+@keyframes half-l { from { transform: translateX(12px); } to { transform: none; } }
+@keyframes half-r { from { transform: translateX(-12px); } to { transform: none; } }
+@keyframes dot-in { 0% { opacity: 0; transform: scale(.3); } 60% { opacity: 1; transform: scale(1.35); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes intro-out { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .intro { display: none; } .trail-title.play .trail-line, .trail-title.play .trail-fade > span { animation: none; } }

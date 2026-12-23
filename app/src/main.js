@@ -130,6 +130,22 @@ onWallet(() => { const c = document.getElementById('chip'); if (c) c.replaceChil
 // Quietly bring back a wallet connected on an earlier visit.
 restoreWallet();
 
+// First visit only: the logo's two halves start joined like a chain link, split apart,
+// and the three yellow dots blink in. About a second, then it fades into the page.
+(function intro() {
+  let seen = false;
+  try { seen = !!localStorage.getItem('spoofless.intro'); localStorage.setItem('spoofless.intro', '1'); } catch { seen = true; }
+  if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const el = h('div', { class: 'intro', 'aria-hidden': 'true', html:
+    '<svg viewBox="0 0 100 100" class="intro-mark"><g class="half l"><path d="M38 34.5H28a15.5 15.5 0 0 0 0 31h10" fill="none" stroke="currentColor" stroke-width="9"/><rect x="20" y="44" width="12" height="12" rx="6" fill="currentColor"/></g>'
+    + '<g class="half r"><path d="M62 34.5h10a15.5 15.5 0 0 1 0 31H62" fill="none" stroke="currentColor" stroke-width="9"/><rect x="68" y="44" width="12" height="12" rx="6" fill="currentColor"/></g>'
+    + '<g fill="#F0B90B"><circle class="d d1" cx="43" cy="50" r="2.6"/><circle class="d d2" cx="50" cy="50" r="2.6"/><circle class="d d3" cx="57" cy="50" r="2.6"/></g></svg>' });
+  document.body.append(el);
+  const done = () => el.remove();
+  el.addEventListener('animationend', (e) => { if (e.target === el) done(); });
+  setTimeout(done, 2200); // in case the animation never fires
+})();
+
 render();
 refreshMeter();
 setInterval(() => { if (!document.hidden) refreshMeter(); }, 30000);
