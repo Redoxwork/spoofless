@@ -47,7 +47,7 @@ Our first rule called an address fake when it shared the first 4 and last 4 char
 
 ### Limits we found
 
-- **Timing:** 57 of 72 Hinkal payouts on BNB matched just one deposit by amount and time (median gap 2 minutes). Spoofless pays out after a random wait of 2 to 60 minutes (you can pick 2 to 10 or 30 to 60) to weaken this. Shorter waits are easier to link.
+- **Timing:** 57 of 72 Hinkal payouts on BNB matched just one deposit by amount and time (median gap 2 minutes). Spoofless defaults to Standard, a random wait of 2 to 60 minutes, to weaken this. You can also pick Instant (easiest to link), Schedule (a time you choose within 24 hours, the longest Hinkal allows) or Split (two unequal payouts, so neither matches your deposit).
 - **Pool look-alikes:** 1 of 155 depositors got a fake of the Hinkal pool address. Spoofless never asks you to paste it.
 - **What Spoofless can't hide:** that you used Hinkal, and the amount and time if both are unusual.
 
@@ -62,13 +62,16 @@ flowchart LR
   B -- no --> D[Preview: what the world will see]
   C --> D
   D --> E[Deposit into Hinkal<br/>your wallet signs]
-  E --> F[Hinkal pays them<br/>after a random 2-60 min wait]
+  E --> F[Hinkal pays them<br/>after the wait you picked]
   F --> G[20-minute watch for fakes<br/>in your history]
 ```
 
 What is in it:
 
 - **Pay**: checks the pasted address against your own recent payments (not a blocklist), shows the full address in groups, warns on first-time recipients, then a preview of what is public and what is hidden.
+- **Payment modes**: Instant, Standard (random 2 to 60 minutes, the default), Schedule (pick a time within 24 hours) and Split (two unequal parts), each with its arrival time and how much it hides.
+- **Pay-me link**: the person being paid makes a link with their address and sends it. The payer opens it and Pay fills in the address, so nobody copies one out of a wallet history.
+- **Fees shown before you send**: Hinkal's 0.25% plus its relayer fee per payout (Split pays it twice), priced by Hinkal when you send. BNB gas for the deposit shows in your wallet. Spoofless adds nothing.
 - **Scan**: any BNB wallet, no connect needed. A radar shows each fake by how many minutes after the payment it landed, with BscScan links.
 - **Activity and tracker**: every private payment with its deposit and payout on BscScan, a copyable receipt and a "it's on its way" message.
 - **Proof**: the numbers from `count/`, with real payment and fake pairs that open on BscScan.
