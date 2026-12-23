@@ -23,6 +23,10 @@ let cur = 0, id = 1;
 const RANGE_RE = /range|too many|10000|too large|too wide|max(imum)? ?block|block.*(span|count)|exceeds? (the )?(max|limit)/i;
 // Servers that refuse log searches outright (some answer every one with "limit exceeded").
 const noLogs = new Set();
+// Last answer from each server, so a failed scan can say which server said what.
+const lastSaid = new Map();
+const host = (u) => { try { return new URL(u).hostname.replace(/^bsc[-.]?/, '').split('.')[0]; } catch { return u; } };
+export const serverReport = () => RPCS.map((u) => `${host(u)}: ${lastSaid.get(u) || 'no answer yet'}`).join('; ');
 // The biggest block span that worked this visit. Public servers differ (some allow 50,000, some 5,000).
 let spanCap = Infinity;
 // A server that fails twice in a row (down, refused, too slow) is skipped for the rest of the visit.
@@ -46,13 +50,15 @@ async function call(method, params, tries = 6) {
       const out = await res.json();
       if (out.error) {
         const msg = out.error.message || 'rpc error';
+        lastSaid.set(url, `${method.replace('eth_', '')} ${String(msg).slice(0, 60)}`);
         // A refusal that isn't about the block range: this server won't do log searches, try another.
         if (method === 'eth_getLogs' && !RANGE_RE.test(msg)) noLogs.add(url);
         throw new Error(msg);
       }
       fails.delete(url);
+      lastSaid.set(url, `${method.replace('eth_', '')} ok`);
       return out.result;
-    } catch (e) { last = e; if (e.name === 'TimeoutError' || e.name === 'TypeError') failed(url); if (method === 'eth_getLogs' && RANGE_RE.test(e.message)) throw e; await sleep(250 * (i + 1)); }
+    } catch (e) { last = e; if (!lastSaid.get(url)?.endsWith(e.message?.slice(0, 60))) lastSaid.set(url, `${method.replace('eth_', '')} ${e.name === 'TimeoutError' ? 'timed out' : String(e.message).slice(0, 60)}`); if (e.name === 'TimeoutError' || e.name === 'TypeError') failed(url); if (method === 'eth_getLogs' && RANGE_RE.test(e.message)) throw e; await sleep(250 * (i + 1)); }
   }
   throw last;
 }
