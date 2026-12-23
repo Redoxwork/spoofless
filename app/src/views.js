@@ -2,7 +2,7 @@ import { ethers } from 'ethers';
 import { h, $, ICON, LOGO, addrChunks, scanLink, txUrl, addrUrl, shortHash, fmtUsd, mmss, timeOf, dateOf, toast, copy, countUp, reducedMotion } from './ui.js';
 import { store, TIMING } from './store.js';
 import { MODES, DELAYS, windowFor, completionFor, splitParts, etaText } from './modes.js';
-import { session, wallets, deepLinks, connect, switchToBnb, explain, disconnect, onWallet } from './wallet.js';
+import { session, openConnect, switchToBnb, explain, disconnect, onWallet } from './wallet.js';
 import { checkPasted, scanWallet, fakesSince, tokenBalance, bnbBalance, networkMeter, head, USDT, lookalike } from './chain.js';
 import { checkRecipient, connectHinkal, sendPrivately, waitForPayout, recoverStuck } from './privateSend.js';
 import proofData from './data/proof.json';
@@ -71,7 +71,7 @@ function meterLine(m) {
 }
 
 async function ensureConnected() {
-  if (!session.address) { location.hash = '#/connect'; throw new Error('Connect a wallet first.'); }
+  if (!session.address) { await openConnect(); if (!session.address) throw new Error('Connect a wallet first.'); }
   if (session.chainId !== 56) await switchToBnb();
 }
 
@@ -714,24 +714,28 @@ export async function proof(node) {
 
 // ---------- Connect ----------
 export async function connectView(node) {
-  const list = h('div', { class: 'list' });
   const err = h('div', { 'aria-live': 'polite' });
-  const paint = () => {
-    const ws = wallets();
-    list.replaceChildren(...(ws.length ? ws.map((w) => h('button', { class: 'item', style: 'text-align:left;cursor:pointer;grid-template-columns:44px 1fr auto;align-items:center', onclick: async () => {
-      try { await connect(w); if (session.chainId !== 56) await switchToBnb(); toast(`Connected ${w.name}`); location.hash = '#/pay'; } catch (e) { err.replaceChildren(h('p', { class: 'alert small' }, explain(e))); }
-    } }, w.icon ? h('img', { src: w.icon, alt: '', width: 36, height: 36, style: 'border-radius:10px' }) : h('span', { class: 'tag ink' }, w.name[0]), h('div', {}, h('h3', {}, w.name), h('p', { class: 'tiny muted', style: 'margin:0' }, 'Found in this browser')), h('span', { html: ICON.back, style: 'transform:rotate(180deg);display:inline-flex' })))
-      : [h('p', { class: 'small muted' }, 'No wallet in this browser. On a phone, open Spoofless inside your wallet app:'), ...deepLinks().map((d) => h('a', { class: 'item', href: d.href }, h('h3', {}, d.name), h('p', { class: 'tiny muted', style: 'margin:0' }, d.note))),
-        h('p', { class: 'tiny muted' }, 'Binance Wallet, SafePal and others: open their in-app browser and go to this page. Any wallet that works with BNB Chain sites will show up here.')]));
+  const btn = h('button', { class: 'btn primary block', type: 'button' }, h('span', { html: ICON.wallet }), 'Connect wallet');
+  const go = async () => {
+    err.replaceChildren(); btn.disabled = true; btn.classList.add('busy');
+    try {
+      await openConnect();
+      if (session.address) { if (session.chainId !== 56) await switchToBnb(); toast(`Connected ${session.name || 'wallet'}`); location.hash = '#/pay'; }
+    } catch (e) { err.replaceChildren(h('p', { class: 'alert small' }, explain(e))); }
+    finally { btn.disabled = false; btn.classList.remove('busy'); }
   };
+  btn.addEventListener('click', go);
   node.append(h('div', { class: 'grid two' },
-    h('div', { class: 'stack' }, h('h1', {}, 'Connect a wallet'), h('p', { class: 'lede' }, 'to pay privately. Spoofless never holds your keys or your money.'), list, err),
+    h('div', { class: 'stack' }, h('h1', {}, 'Connect a wallet'), h('p', { class: 'lede' }, 'to pay privately. Spoofless never holds your keys or your money.'),
+      h('div', { class: 'card stack' }, btn,
+        h('p', { class: 'tiny muted', style: 'margin:0' }, 'Trust Wallet, MetaMask, Binance Wallet, OKX and hundreds more through WalletConnect. On a phone it opens your wallet app; on a computer, scan the QR code with it.')),
+      err),
     h('div', { class: 'stack' },
       h('section', { class: 'card dark stack' }, h('h3', {}, 'Just looking?'), h('p', { class: 'small muted', style: 'margin:0' }, 'Scan any BNB wallet for fakes. No connect, no sign up.'), h('a', { class: 'scan-link', href: '#/scan' }, 'Scan a wallet')),
       h('section', { class: 'card stack' }, h('p', { class: 'label' }, 'What your wallet will ask'),
         [['Switch to BNB Chain', 'Only if you are on another network.'], ['Sign in to Hinkal', 'A free signature, no gas. It creates your private account.'], ['Approve and deposit', 'Shown before anything moves. You can cancel any step.']]
           .map(([a, b], i) => h('div', {}, h('h3', {}, `${i + 1}. ${a}`), h('p', { class: 'small muted', style: 'margin:0' }, b)))))));
-  paint(); setTimeout(paint, 600);
+  if (session.address) location.replace('#/pay');
 }
 
 // ---------- Settings ----------

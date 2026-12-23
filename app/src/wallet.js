@@ -1,70 +1,122 @@
-// Wallet connection: injected wallets (EIP-6963 discovery), BNB Chain switching,
-// and links that open Spoofless inside a phone wallet's own browser.
+// Wallet connection through WalletConnect (Reown AppKit), BNB Chain only.
 import { ethers } from 'ethers';
 
 export const BNB = { chainId: 56, hex: '0x38', name: 'BNB Smart Chain', rpc: 'https://bsc-dataseed.bnbchain.org', explorer: 'https://bscscan.com' };
-
-const found = new Map();
-window.addEventListener('eip6963:announceProvider', (e) => { const { info, provider } = e.detail || {}; if (info && provider) found.set(info.uuid, { info, provider }); });
-window.dispatchEvent(new Event('eip6963:requestProvider'));
-
-export function wallets() {
-  const list = [...found.values()].map(({ info, provider }) => ({ id: info.uuid, name: info.name, icon: info.icon, provider }));
-  if (list.length) return list;
-  // Older wallets that don't announce themselves: check their own injected objects.
-  const extra = [
-    [window.okxwallet, 'OKX Wallet'],
-    [window.bitkeep && window.bitkeep.ethereum, 'Bitget Wallet'],
-    [window.BinanceChain, 'Binance Wallet'],
-  ].filter(([p]) => p && p.request).map(([provider, name]) => ({ id: name, name, icon: null, provider }));
-  if (extra.length) return extra;
-  const e = window.ethereum;
-  if (e) list.push({ id: 'injected', name: e.isBinance ? 'Binance Wallet' : e.isOkxWallet ? 'OKX Wallet' : e.isBitKeep ? 'Bitget Wallet' : e.isTrust ? 'Trust Wallet' : e.isMetaMask ? 'MetaMask' : 'Browser wallet', icon: null, provider: e });
-  return list;
-}
-
-// Links that open Spoofless inside a phone wallet's own browser (formats from each wallet's docs).
-export function deepLinks() {
-  const full = location.href, here = full.replace(/^https?:\/\//, '');
-  const okx = 'okx://wallet/dapp/url?dappUrl=' + encodeURIComponent(full);
-  return [
-    { name: 'MetaMask', note: 'Opens Spoofless in the MetaMask app', href: `https://metamask.app.link/dapp/${here}` },
-    { name: 'Trust Wallet', note: 'Opens Spoofless in the Trust Wallet app', href: `https://link.trustwallet.com/open_url?coin_id=20000714&url=${encodeURIComponent(full)}` },
-    { name: 'OKX Wallet', note: 'Opens Spoofless in the OKX app', href: `https://web3.okx.com/download?deeplink=${encodeURIComponent(okx)}` },
-    { name: 'Bitget Wallet', note: 'Opens Spoofless in the Bitget Wallet app', href: `https://bkcode.vip?action=dapp&url=${encodeURIComponent(full)}` },
-  ];
-}
 
 export const session = { provider: null, eth: null, signer: null, address: null, chainId: null, name: null, listeners: new Set() };
 const emit = () => session.listeners.forEach((f) => f(session));
 export const onWallet = (f) => { session.listeners.add(f); return () => session.listeners.delete(f); };
 
-export async function connect(w) {
-  session.provider = w.provider; session.name = w.name;
-  session.eth = new ethers.BrowserProvider(w.provider, 'any');
-  const accts = await session.eth.send('eth_requestAccounts', []);
-  session.address = (accts[0] || '').toLowerCase();
-  session.chainId = Number((await session.eth.getNetwork()).chainId);
-  session.signer = await session.eth.getSigner();
-  w.provider.on?.('accountsChanged', async (a) => { session.address = (a[0] || '').toLowerCase() || null; session.signer = session.address ? await session.eth.getSigner() : null; emit(); });
-  w.provider.on?.('chainChanged', (c) => { session.chainId = Number(c); emit(); });
-  localStorage.setItem('spoofless.wallet', w.name);
-  emit();
-  return session;
+// ---------- WalletConnect (Reown AppKit) ----------
+// One "Connect wallet" button opens the standard WalletConnect window: wallets in the
+// browser, deep links on phones, a QR code on desktop. BNB Chain only.
+// The project id is public by design: it only works on the domains allowed in Reown's dashboard.
+const PROJECT_ID = 'ead99ce2e4c8249d7d906b4ca471c8ec';
+const FEATURED = [
+  '4622a2b2d6af1c9844944291e5e7351a6aa24cd7b23099efac1b2fd875da31a0', // Trust Wallet
+  'c57ca95b47569778a828d19178114f4db188b89b763c899ba0be274e97267d96', // MetaMask
+  '8a0ee50d1f22f6651afcae7eb4253e52a3310b90af5daef78a8c4929a9bb99d4', // Binance Wallet
+  '971e689d0a5be527bac79629b4ee9b925e82208e5168b733496a09c0faed0709', // OKX Wallet
+];
+let kit = null, kitLoading = null, bscNet = null, lastProvider = null;
+
+async function useProvider(p) {
+  if (p !== lastProvider) {
+    lastProvider = p;
+    session.provider = p;
+    session.eth = p ? new ethers.BrowserProvider(p, 'any') : null;
+  }
+}
+
+let syncing = Promise.resolve();
+// AppKit tells us about many small state changes. Only act (and re-render) when the wallet,
+// address or network really changed, so nothing loops.
+function sync() { syncing = syncing.then(doSync, doSync); return syncing; }
+async function doSync() {
+  const addr = kit.getAddress?.() || null;
+  const p = kit.getWalletProvider?.() || null;
+  if (kit.getIsConnectedState?.() && addr && p) {
+    const a = String(addr).toLowerCase();
+    const chain = Number(kit.getChainId?.() || 0) || null;
+    const name = kit.getWalletInfo?.()?.name || 'Wallet';
+    if (p === lastProvider && a === session.address && chain === session.chainId && name === session.name && session.signer) return;
+    const fresh = p !== lastProvider || a !== session.address;
+    await useProvider(p);
+    session.address = a; session.chainId = chain; session.name = name;
+    if (fresh || !session.signer) { try { session.signer = await session.eth.getSigner(); } catch { session.signer = null; } }
+    emit();
+  } else if (session.address && !kit.getIsConnectedState?.()) {
+    lastProvider = null;
+    Object.assign(session, { provider: null, eth: null, signer: null, address: null, chainId: null, name: null });
+    emit();
+  }
+}
+
+function getKit() {
+  if (kit) return Promise.resolve(kit);
+  if (!kitLoading) kitLoading = (async () => {
+    const [{ createAppKit }, { EthersAdapter }, { bsc }] = await Promise.all([
+      import('@reown/appkit'), import('@reown/appkit-adapter-ethers'), import('@reown/appkit/networks')]);
+    bscNet = bsc;
+    const here = location.origin + location.pathname;
+    kit = createAppKit({
+      adapters: [new EthersAdapter()],
+      networks: [bsc],
+      defaultNetwork: bsc,
+      projectId: PROJECT_ID,
+      metadata: { name: 'Spoofless', description: 'Pay on BNB Chain without leaving a trail.', url: location.origin, icons: [here.replace(/[^/]*$/, '') + 'icon-512.png'] },
+      featuredWalletIds: FEATURED,
+      allWallets: 'SHOW',
+      enableCoinbase: false,
+      features: { analytics: false, email: false, socials: false, swaps: false, onramp: false, history: false, send: false, receive: false, pay: false },
+      themeMode: 'light',
+      themeVariables: { '--w3m-accent': '#17150f', '--w3m-border-radius-master': '3px', '--w3m-z-index': 1000 },
+    });
+    kit.subscribeAccount(() => { sync(); });
+    kit.subscribeProviders(() => { sync(); });
+    kit.subscribeNetwork((n) => { const id = Number(n?.chainId); if (session.address && id && id !== session.chainId) { session.chainId = id; session.eth?.getSigner().then((s) => { session.signer = s; emit(); }).catch(() => emit()); } });
+    return kit;
+  })().catch((e) => { kitLoading = null; throw e; });
+  return kitLoading;
+}
+
+// Opens the WalletConnect window. Resolves once a wallet is connected, or when the window closes.
+export async function openConnect() {
+  const k = await getKit();
+  await k.open();
+  return new Promise((resolve) => {
+    const done = () => { off(); resolve(session); };
+    const off1 = onWallet(() => { if (session.address) done(); });
+    const off2 = k.subscribeState?.((s) => { if (!s.open) done(); }) || (() => {});
+    function off() { off1(); try { off2(); } catch { /* ignore */ } }
+  });
+}
+
+// Quietly brings back a wallet connected on an earlier visit (WalletConnect keeps it in this browser).
+export function restoreWallet() {
+  const had = Object.keys(localStorage).some((k) => k.startsWith('@appkit') || k.startsWith('wc@2'));
+  if (had) getKit().then(sync).catch(() => {});
 }
 
 export async function switchToBnb() {
-  try {
-    await session.provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: BNB.hex }] });
-  } catch (e) {
-    if (e.code === 4902) {
-      await session.provider.request({ method: 'wallet_addEthereumChain', params: [{ chainId: BNB.hex, chainName: BNB.name, nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 }, rpcUrls: [BNB.rpc], blockExplorerUrls: [BNB.explorer] }] });
-    } else throw e;
+  if (kit && bscNet) { try { await kit.switchNetwork(bscNet); } catch (e) { if (!session.provider) throw e; } }
+  if (session.provider && Number(await session.provider.request({ method: 'eth_chainId' })) !== 56) {
+    try {
+      await session.provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: BNB.hex }] });
+    } catch (e) {
+      if (e.code === 4902) await session.provider.request({ method: 'wallet_addEthereumChain', params: [{ chainId: BNB.hex, chainName: BNB.name, nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 }, rpcUrls: [BNB.rpc], blockExplorerUrls: [BNB.explorer] }] });
+      else throw e;
+    }
   }
-  session.chainId = 56; session.signer = await session.eth.getSigner(); emit();
+  session.chainId = 56; if (session.eth) session.signer = await session.eth.getSigner(); emit();
 }
 
-export function disconnect() { Object.assign(session, { provider: null, eth: null, signer: null, address: null, chainId: null, name: null }); localStorage.removeItem('spoofless.wallet'); emit(); }
+export function disconnect() {
+  kit?.disconnect().catch(() => {});
+  lastProvider = null;
+  Object.assign(session, { provider: null, eth: null, signer: null, address: null, chainId: null, name: null });
+  emit();
+}
 
 // Plain words for wallet errors people actually hit.
 export function explain(e) {

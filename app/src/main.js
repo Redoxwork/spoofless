@@ -1,6 +1,6 @@
 import './styles.css';
 import { h, $, ICON, LOGO, toast, copy, addrUrl } from './ui.js';
-import { session, onWallet, wallets, connect, switchToBnb, disconnect } from './wallet.js';
+import { session, onWallet, openConnect, restoreWallet, switchToBnb, disconnect, explain } from './wallet.js';
 import { networkMeter, tokenBalance, USDT } from './chain.js';
 import * as V from './views.js';
 
@@ -45,7 +45,7 @@ const BNB_MARK = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="t
 
 // Top bar pill: Connect wallet, the connected wallet with a small menu, or a switch-network ask.
 function topWallet() {
-  if (!session.address) return h('a', { class: 'pill-btn', href: '#/connect' }, h('span', { html: ICON.wallet }), 'Connect wallet');
+  if (!session.address) return h('button', { class: 'pill-btn', type: 'button', onclick: connectClick }, h('span', { html: ICON.wallet }), 'Connect wallet');
   if (session.chainId !== 56) return h('button', { class: 'pill-btn warn', type: 'button', onclick: () => switchToBnb().catch(() => toast('Your wallet did not switch. Pick BNB Chain in the wallet.', 'bad')) }, h('span', { class: 'dot bad' }), 'Switch to BNB');
   const a = session.address;
   const menu = h('div', { class: 'pill-menu', role: 'menu', hidden: true },
@@ -64,8 +64,17 @@ function topWallet() {
   return h('span', { class: 'pill-wrap' }, btn, menu);
 }
 
+// Opens the WalletConnect window. The first time it loads WalletConnect, so the button says so.
+async function connectClick(e) {
+  const b = e?.currentTarget; const was = b ? [...b.childNodes] : null;
+  if (b) { b.disabled = true; b.classList.add('busy'); b.replaceChildren(h('span', { class: 'spin', 'aria-hidden': 'true' }), 'Opening'); }
+  try { await openConnect(); if (session.address && session.chainId !== 56) await switchToBnb().catch(() => {}); if (session.address) toast(`Connected ${session.name || 'wallet'}`); }
+  catch (err) { toast(explain(err), 'bad'); }
+  finally { if (b && b.isConnected) { b.disabled = false; b.classList.remove('busy'); b.replaceChildren(...was); } }
+}
+
 function walletChip() {
-  if (!session.address) return h('a', { class: 'wallet-chip', href: '#/connect' }, h('span', { class: 'dot' }), 'Connect');
+  if (!session.address) return h('button', { class: 'wallet-chip', type: 'button', onclick: connectClick }, h('span', { class: 'dot' }), 'Connect');
   const onBnb = session.chainId === 56;
   return h('a', { class: 'wallet-chip', href: '#/settings', title: onBnb ? 'Connected on BNB Chain' : 'Wrong network' },
     h('span', { class: 'dot ' + (onBnb ? 'ok' : 'bad') }), h('span', { class: onBnb ? 'chip-net' : 'chip-wrong' }, onBnb ? 'BNB' : 'Wrong network'), h('span', { class: 'muted chip-net' }, '|'),
@@ -118,17 +127,8 @@ addEventListener('scroll', () => { const t = document.querySelector('.topbar'); 
 window.addEventListener('hashchange', () => { render(); if (!window.__meter || Date.now() - window.__meter.at > 25000) refreshMeter(); });
 onWallet(() => { const c = document.getElementById('chip'); if (c) c.replaceChildren(walletChip()); document.querySelectorAll('[data-chip]').forEach((n) => n.replaceChildren(topWallet())); });
 
-// Quietly reconnect a wallet the person used before (no popup if not allowed).
-(async () => {
-  const last = localStorage.getItem('spoofless.wallet');
-  if (last) {
-    await new Promise((r) => setTimeout(r, 300));
-    const w = wallets().find((x) => x.name === last);
-    if (w) {
-      try { const accts = await w.provider.request({ method: 'eth_accounts' }); if (accts && accts.length) await connect(w); } catch { /* stay disconnected */ }
-    }
-  }
-})();
+// Quietly bring back a wallet connected on an earlier visit.
+restoreWallet();
 
 render();
 refreshMeter();

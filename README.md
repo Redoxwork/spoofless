@@ -9,6 +9,7 @@ Wallets warn you when a fake address shows up. Spoofless gives scammers nothing 
 ## Built with
 
 - [Hinkal SDK](https://www.npmjs.com/package/@hinkal/common) (`@hinkal/common`, MIT licence, copyright Hinkal Protocol) for the private deposit and payout. Spoofless is not made by or affiliated with Hinkal.
+- [Reown AppKit](https://docs.reown.com/appkit/overview) (WalletConnect) for connecting wallets: Trust, MetaMask, Binance Wallet, OKX and others, BNB Chain only. Portions © 2025 Reown, Inc. All Rights Reserved. Its licence is in `app/public/licenses.txt`.
 - ethers (MIT) and the Geist fonts (SIL Open Font License).
 
 ## Why this matters
