@@ -25,7 +25,11 @@ jobs:
       - name: Check the Cloudflare secrets are set
         id: chk
         run: |
-          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then echo "ready=true" >> "$GITHUB_OUTPUT";
+          # The Account ID is a 32-character code; pull it out even if a whole dashboard link or spaces were pasted.
+          acct=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | grep -oiE '[0-9a-f]{32}' | head -1 || true)
+          if [ -n "$acct" ]; then echo "::add-mask::$acct"; echo "CLOUDFLARE_ACCOUNT_ID=$acct" >> "$GITHUB_ENV"; fi
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -z "$acct" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then echo "::error::CLOUDFLARE_ACCOUNT_ID holds no 32-character Account ID"; exit 1; fi
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$acct" ]; then echo "ready=true" >> "$GITHUB_OUTPUT";
           else echo "::notice::Gateway not deployed yet: add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repo secrets."; echo "ready=false" >> "$GITHUB_OUTPUT"; fi
       - name: Deploy
         if: steps.chk.outputs.ready == 'true'
