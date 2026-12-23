@@ -284,6 +284,7 @@ async function main() {
       median_amount_usd: median(pairRows.map((r) => r.amount)),
       median_minutes_deposit_to_payout: median(pairRows.map((r) => r.minutes_between)),
       payee_faked_in_payer_history: pairHit.length,
+      faked_examples: pairHit.slice(0, 5).map((r) => ({ payer: r.payer, payee: r.payee, deposit_tx: r.deposit_tx, payout_tx: r.payout_tx, first_fake_tx: r.first_fake_tx, matching_deposits: r.matching_deposits, minutes_between: r.minutes_between })),
       payee_faked_pct: pct(pairHit.length, pairRows.length),
       depositors_sent_fakes_of_hinkal: depHit.length,
       depositors_sent_fakes_of_hinkal_pct: pct(depHit.length, depRows.length),
