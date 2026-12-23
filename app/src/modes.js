@@ -7,11 +7,11 @@ import { timeOf } from './ui.js';
 export const MODES = {
   instant: { label: 'Instant', meter: 1, privacy: 'Low', why: 'lands in about 2 minutes, but is the easiest to match to your deposit' },
   standard: { label: 'Standard', meter: 2, privacy: 'Good', why: 'a random wait of 2 to 60 minutes, so no one can match your payment to your deposit' },
-  delay: { label: 'Delay', meter: 3, privacy: 'Strong', why: 'you pick a later time, up to 24 hours, so the payout is far from your deposit' },
+  delay: { label: 'Schedule', meter: 3, privacy: 'Strong', why: 'you pick when it lands, up to 24 hours ahead, so the payout is far from your deposit' },
   split: { label: 'Split', meter: 3, privacy: 'Strong', why: 'paid in 2 unequal parts within the hour, so neither part matches what you deposited' },
 };
 export const DELAYS = [
-  ['3h', 'In 3 hours'], ['12h', 'In 12 hours'], ['24r', 'Random, within 24 hours'], ['at', 'Pick a time'],
+  ['at', 'Pick a time'], ['3h', 'In 3 hours'], ['12h', 'In 12 hours'], ['24r', 'Random, within 24 hours'],
 ];
 
 const MIN = 60000;

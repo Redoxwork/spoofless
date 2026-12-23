@@ -89,7 +89,8 @@ export async function home(node) {
   const go = h('button', { class: 'btn primary block', disabled: true }, 'Preview what people will see');
   const netWrap = h('div', { 'data-meterline': '', hidden: true }, meterLine(window.__meter));
   let mode = MODES[store.settings.mode] ? store.settings.mode : 'standard';
-  let delayOpt = { delay: '3h', at: null };
+  const soon = new Date(Date.now() + 3600000); soon.setMinutes(Math.ceil(soon.getMinutes() / 5) * 5, 0, 0);
+  let delayOpt = { delay: 'at', at: soon.getTime() };
   const meterBars = (n) => h('span', { class: `pmeter p${n}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
   const modeSeg = h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Payment mode' }, Object.entries(MODES).map(([k, m]) => h('button', { type: 'button', role: 'radio', 'data-k': k, 'aria-checked': String(mode === k),
     onclick: () => { mode = k; store.setSetting('mode', k); paintMode(); refresh(); } }, h('b', {}, m.label), meterBars(m.meter), h('small', {}, m.privacy))));
@@ -97,8 +98,8 @@ export async function home(node) {
     onchange: (e) => { delayOpt.at = new Date(e.target.value).getTime(); refresh(); } });
   const delayChips = h('div', { class: 'chips' }, DELAYS.map(([k, l]) => h('button', { type: 'button', class: 'chip', 'data-d': k, 'aria-pressed': String(delayOpt.delay === k),
     onclick: () => { delayOpt.delay = k; delayChips.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.d === k))); atInput.hidden = k !== 'at'; refresh(); } }, l)));
-  atInput.hidden = true;
-  const delayBox = h('div', { class: 'stack', style: 'margin-top:10px' }, delayChips, atInput, h('p', { class: 'tiny muted', style: 'margin:0' }, 'Up to 24 hours, the longest wait Hinkal itself offers.'));
+  atInput.value = new Date(soon.getTime() - soon.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const delayBox = h('div', { class: 'stack', style: 'margin-top:10px' }, delayChips, atInput, h('p', { class: 'tiny muted', style: 'margin:0' }, 'Pick any time in the next 24 hours, the longest wait Hinkal itself offers. The payout lands at that time, give or take a few minutes.'));
   const modeNote = h('p', { class: 'tiny muted', style: 'margin:8px 0 0' });
   function paintMode() {
     modeSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.k === mode)));
@@ -132,7 +133,7 @@ export async function home(node) {
     netWrap.hidden = !(checkRecipient(input.value).ok && a > 0);
     go.disabled = !ok || over;
     sum.replaceChildren(
-      h('div', { class: 'row', style: 'align-items:flex-start' }, h('span', {}, 'Arrives'), h('span', { style: 'text-align:right' }, h('b', {}, etaText(mode, delayOpt)), h('br'), h('span', { class: 'tiny muted' }, mode === 'instant' ? '(about 2 minutes, easiest to link)' : mode === 'split' ? '(2 unequal parts, in the same 2 to 60 minute window)' : mode === 'delay' ? '(far from your deposit, harder to link)' : '(a random wait, so no one can match it to your deposit)'))),
+      h('div', { class: 'row', style: 'align-items:flex-start' }, h('span', {}, 'Arrives'), h('span', { style: 'text-align:right' }, h('b', {}, etaText(mode, delayOpt)), h('br'), h('span', { class: 'tiny muted' }, mode === 'instant' ? '(about 2 minutes, easiest to link)' : mode === 'split' ? '(2 unequal parts, in the same 2 to 60 minute window)' : mode === 'delay' ? '(scheduled by you, far from your deposit)' : '(a random wait, so no one can match it to your deposit)'))),
       h('div', { class: 'row' }, h('span', {}, 'Hinkal fee (0.25%)'), h('span', {}, a > 0 ? `${fmtUsd(a * FEE)} USDT` : '-')),
       h('div', { class: 'row' }, h('span', {}, 'You deposit'), h('b', {}, a > 0 ? `${fmtUsd(a * (1 + FEE))} USDT` : '-')),
       ...(over ? [h('p', { class: 'tiny', style: 'color:var(--red);margin:0' }, 'That is more than this wallet holds, counting the fee.')] : []));
