@@ -472,13 +472,13 @@ a.pill-btn[href="#/connect"] { color: var(--ink); }
 /* First-visit logo intro */
 .intro { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; pointer-events: none;
   background: radial-gradient(120% 90% at 50% 40%, #fbfaf6 0%, #efede6 100%); color: var(--ink, #17150f);
-  animation: intro-out .35s ease 1.05s forwards; }
+  animation: intro-out .22s ease .74s forwards; }
 .intro-mark { width: 112px; height: 112px; overflow: visible; filter: drop-shadow(0 10px 30px rgba(23,21,15,.10)); }
-.intro .half { transform-box: view-box; animation: .5s cubic-bezier(.3,.7,.2,1) .12s both; }
+.intro .half { transform-box: view-box; animation: .38s cubic-bezier(.3,.7,.2,1) .06s both; }
 .intro .half.l { animation-name: half-l; }
 .intro .half.r { animation-name: half-r; }
-.intro .d { opacity: 0; transform-box: fill-box; transform-origin: center; animation: dot-in .26s ease both; }
-.intro .d1 { animation-delay: .55s; } .intro .d2 { animation-delay: .68s; } .intro .d3 { animation-delay: .81s; }
+.intro .d { opacity: 0; transform-box: fill-box; transform-origin: center; animation: dot-in .2s ease both; }
+.intro .d1 { animation-delay: .4s; } .intro .d2 { animation-delay: .5s; } .intro .d3 { animation-delay: .6s; }
 @keyframes half-l { from { transform: translateX(12px); } to { transform: none; } }
 @keyframes half-r { from { transform: translateX(-12px); } to { transform: none; } }
 @keyframes dot-in { 0% { opacity: 0; transform: scale(.3); } 60% { opacity: 1; transform: scale(1.35); } 100% { opacity: 1; transform: scale(1); } }

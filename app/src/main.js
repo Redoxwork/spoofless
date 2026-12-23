@@ -81,9 +81,14 @@ function walletChip() {
     h('span', { class: 'addr-long' }, `${session.address.slice(0, 6)} ... ${session.address.slice(-4)}`), h('span', { class: 'addr-short' }, `...${session.address.slice(-4)}`));
 }
 
-// Tapping the logo on the home page only scrolls to the top, so the page doesn't rebuild under your finger.
+// Tapping the logo replays the intro and goes to the home page without a page reload, so
+// nothing typed is lost. While a payment is being sent, it stays on the page.
 function onHome(e) {
-  if (['', 'pay'].includes(parseRoute().name)) { e.preventDefault(); scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+  e.preventDefault();
+  if (window.__spooflessSending) { toast('Your payment is going through. Stay on this page until it is done.'); return; }
+  playIntro();
+  if (['', 'pay'].includes(parseRoute().name)) scrollTo({ top: 0 });
+  else location.hash = '#/';
 }
 
 function shell() {
@@ -135,12 +140,12 @@ onWallet(() => { const c = document.getElementById('chip'); if (c) c.replaceChil
 // Quietly bring back a wallet connected on an earlier visit.
 restoreWallet();
 
-// First visit only: the logo's two halves start joined like a chain link, split apart,
-// and the three yellow dots blink in. About a second, then it fades into the page.
-(function intro() {
-  let seen = false;
-  try { seen = !!localStorage.getItem('spoofless.intro'); localStorage.setItem('spoofless.intro', '1'); } catch { seen = true; }
-  if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+// The logo intro: the two halves start joined like a chain link, split apart, and the three
+// yellow dots blink in. Under a second. Plays on every page load and when the logo is tapped.
+// Never stacks (a second tap while it plays does nothing) and is skipped for reduced motion.
+function playIntro() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (document.querySelector('.intro')) return;
   const el = h('div', { class: 'intro', 'aria-hidden': 'true', html:
     '<svg viewBox="0 0 100 100" class="intro-mark"><g class="half l"><path d="M38 34.5H28a15.5 15.5 0 0 0 0 31h10" fill="none" stroke="currentColor" stroke-width="9"/><rect x="20" y="44" width="12" height="12" rx="6" fill="currentColor"/></g>'
     + '<g class="half r"><path d="M62 34.5h10a15.5 15.5 0 0 1 0 31H62" fill="none" stroke="currentColor" stroke-width="9"/><rect x="68" y="44" width="12" height="12" rx="6" fill="currentColor"/></g>'
@@ -148,8 +153,9 @@ restoreWallet();
   document.body.append(el);
   const done = () => el.remove();
   el.addEventListener('animationend', (e) => { if (e.target === el) done(); });
-  setTimeout(done, 2200); // in case the animation never fires
-})();
+  setTimeout(done, 1600); // in case the animation never fires
+}
+playIntro();
 
 render();
 refreshMeter();

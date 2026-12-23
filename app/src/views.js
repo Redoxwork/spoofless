@@ -338,6 +338,7 @@ export async function preview(node) {
 
   btn.addEventListener('click', async () => {
     if (firstTime && store.settings.warnNew && !confirmBox.checked) { msg.replaceChildren(h('p', { class: 'note shake' }, 'Tick the box to confirm you checked this new address.')); return; }
+    window.__spooflessSending = true;
     btn.disabled = true; btn.classList.add('busy'); btn.replaceChildren(h('span', { class: 'spin', 'aria-hidden': 'true' }), 'Sending privately');
     flow.classList.add('sending');
     const pr = sendProgress(['Check your wallet and balance', 'Sign in to Hinkal (free signature)', 'Confirm the deposit in your wallet', 'Payout scheduled']);
@@ -369,8 +370,10 @@ export async function preview(node) {
       store.markPaid(d.to);
       sessionStorage.removeItem(DRAFT);
       flow.classList.add('done');
+      window.__spooflessSending = false;
       setTimeout(() => { if (/^#\/preview/.test(location.hash)) location.hash = `#/track/${encodeURIComponent(item.id)}`; }, reducedMotion() ? 0 : 900);
     } catch (e) {
+      window.__spooflessSending = false;
       pr.fail(); flow.classList.remove('sending');
       msg.append(h('p', { class: 'alert rise', style: 'padding:12px 14px;margin-top:10px', role: 'alert' }, explain(e)));
       btn.disabled = false; btn.classList.remove('busy'); btn.replaceChildren('Try again');
