@@ -105,6 +105,7 @@ const median = (xs) => {
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
+const quant = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
 const pct = (a, b) => (b ? Math.round((1000 * a) / b) / 10 : null);
 const csv = (rows) => {
   if (!rows.length) return '';
@@ -268,7 +269,10 @@ async function main() {
       payee_faked: hit.length,
       payee_faked_pct: pct(hit.length, publicRows.length),
       median_seconds_to_first_fake: median(secs),
+      quartile_seconds_to_first_fake: secs.length ? [quant(secs, 0.25), quant(secs, 0.75)] : null,
+      median_amount_usd: median(publicRows.map((r) => r.amount)),
       first_fake_kinds: kinds,
+      examples: hit.slice(0, 5).map((r) => ({ payment_tx: r.tx, first_fake_tx: r.first_fake_tx, kind: r.first_fake_kind, seconds: r.first_fake_sec })),
     },
     hinkal: {
       pool: HINKAL,
@@ -277,6 +281,8 @@ async function main() {
       withdrawals: withdrawals.length,
       payouts_matched_to_a_deposit: pairRows.length,
       payouts_with_one_matching_deposit: unique,
+      median_amount_usd: median(pairRows.map((r) => r.amount)),
+      median_minutes_deposit_to_payout: median(pairRows.map((r) => r.minutes_between)),
       payee_faked_in_payer_history: pairHit.length,
       payee_faked_pct: pct(pairHit.length, pairRows.length),
       depositors_sent_fakes_of_hinkal: depHit.length,
