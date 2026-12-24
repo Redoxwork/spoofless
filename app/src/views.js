@@ -3,8 +3,8 @@ import { h, $, ICON, LOGO, addrChunks, scanLink, txUrl, addrUrl, shortHash, fmtU
 import { store, TIMING } from './store.js';
 import { MODES, DELAYS, windowFor, completionFor, splitParts, etaText, etaParts } from './modes.js';
 import { session, openConnect, switchToBnb, explain, disconnect, onWallet } from './wallet.js';
-import { checkPasted, scanWallet, fakesSince, tokenBalance, bnbBalance, networkMeter, head, USDT, lookalike, serverReport, historyRefused } from './chain.js';
-import { checkRecipient, connectHinkal, sendPrivately, waitForPayout, recoverStuck, TOKENS } from './privateSend.js';
+import { checkPasted, scanWallet, fakesSince, tokenBalance, bnbBalance, networkMeter, head, USDT, lookalike, serverReport, historyRefused, tokenAllowance } from './chain.js';
+import { checkRecipient, connectHinkal, sendPrivately, approveForDeposit, waitForPayout, recoverStuck, TOKENS } from './privateSend.js';
 import proofData from './data/proof.json';
 import RUNS from './data/runs.json';
 import { savedFor, savedScan } from './snapshot.js';
@@ -365,7 +365,12 @@ export async function preview(node) {
     window.__spooflessSending = true;
     btn.disabled = true; btn.classList.add('busy'); btn.replaceChildren(h('span', { class: 'spin', 'aria-hidden': 'true' }), 'Sending privately');
     flow.classList.add('sending');
-    const pr = sendProgress(['Check your wallet and balance', 'Sign in to Hinkal (free signature)', 'Confirm the deposit in your wallet', 'Payout scheduled']);
+    const native = !!TOKENS[tok].native;
+    // USDT and USDC need one approval before the deposit; BNB goes in as the deposit's own value.
+    const pr = sendProgress(native
+      ? ['Check your wallet and balance', 'Sign in to Hinkal (free signature)', 'Confirm the deposit in your wallet', 'Payout scheduled']
+      : ['Check your wallet and balance', 'Sign in to Hinkal (free signature)', `Approve ${tok} for the deposit`, 'Confirm the deposit in your wallet', 'Payout scheduled']);
+    const S = native ? { deposit: 2, sched: 3 } : { approve: 2, deposit: 3, sched: 4 };
     const feeLine = h('p', { class: 'tiny muted', style: 'margin:8px 2px 0' });
     msg.replaceChildren(pr.el, feeLine);
     try {
@@ -387,10 +392,20 @@ export async function preview(node) {
       const completionTime = completionFor(mode, delayOpt);
       const parts = mode === 'split' ? splitParts(d.amount, tok === 'BNB' ? 6 : 2) : null;
       const block = await head();
-      pr.to(2, TOKENS[tok].native ? 'Confirm the deposit in your wallet.' : `Confirm the deposit in your wallet. It may ask to approve ${tok} first.`);
-      const res = await sendPrivately({ hinkal, recipient: d.to, amount: d.amount, parts, token: tok, completionTime });
+      if (!native) {
+        pr.to(S.approve, `Approve ${tok} in your wallet`);
+        // Exactly the amount plus Hinkal's fees, with a small cushion in case the relayer fee moves before the deposit.
+        const total = relayer !== null ? amount * (1 + FEE) + relayer * nPay : amount * (1 + FEE) * 1.02 + 0.1;
+        const need = ethers.parseUnits((Math.ceil((total * 1.01 + 0.01) * 100) / 100).toFixed(2), TOKENS[tok].decimals);
+        const done = await approveForDeposit({ signer: session.signer, token: tok, need, readAllowance: tokenAllowance,
+          onStatus: (s) => { if (s.step === 'approving') pr.to(S.approve, `Waiting for BNB Chain to confirm the ${tok} approval`); } });
+        pr.to(S.approve, done === 'already approved' ? `${tok} already approved` : `${tok} approved`);
+      }
+      pr.to(S.deposit, 'Confirm the deposit in your wallet.');
+      const res = await sendPrivately({ hinkal, recipient: d.to, amount: d.amount, parts, token: tok, completionTime,
+        onStatus: (s) => { if (s.step === 'deposit-retry') pr.to(S.deposit, 'BNB Chain was a moment behind. Asking your wallet once more.'); } });
       const due = completionTime ? completionTime : Math.floor(Date.now() / 1000) + 180;
-      pr.to(3, `Payout scheduled, arrives by ${timeOf(due * 1000)}`); pr.to(4);
+      pr.to(S.sched, `Payout scheduled, arrives by ${timeOf(due * 1000)}`); pr.to(S.sched + 1);
       const item = store.addActivity({ id: res.scheduleId, scheduleId: res.scheduleId, depositTx: res.depositTxHash, token: tok, to: d.to.toLowerCase(), from: session.address, amount, fee: amount * FEE, relayerFee: relayer !== null ? relayer * nPay : null, completionTime: due, mode, parts, created: Date.now(), startBlock: block, status: 'scheduled', justSent: true });
       store.markPaid(d.to);
       sessionStorage.removeItem(DRAFT);

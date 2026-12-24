@@ -6,6 +6,9 @@ const ORIGINS = new Set(['https://redoxwork.github.io']);
 const USDT = '0x55d398326f99059ff775485246999027b3197955';
 const USDC = '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d';
 const BALANCE_OF = '0x70a08231';
+const ALLOWANCE = '0xdd62ed3e';
+// Hinkal's deposit contract on BNB Chain (DepositOnChainUtxos, from @hinkal/common deploy data): the only spender we read allowances for.
+const DEPOSIT_SPENDER = '0000000000000000000000005c678009c53b154de1bae9a0b6dae5eb9ce902b0';
 const MAX_SPAN = 50000;        // blocks per log search
 const MAX_BODY = 4096;         // bytes
 const PER_MIN = 300;           // requests per visitor per minute (per edge server)
@@ -40,7 +43,10 @@ export function check(m, p) {
       const c = p[0] || {};
       const to = String(c.to || '').toLowerCase();
       if (to !== USDT && to !== USDC) return 'only token balance reads';
-      if (typeof c.data !== 'string' || !c.data.toLowerCase().startsWith(BALANCE_OF) || c.data.length !== 74) return 'only token balance reads';
+      const d = typeof c.data === 'string' ? c.data.toLowerCase() : '';
+      const isBalance = d.startsWith(BALANCE_OF) && d.length === 74;
+      const isAllowance = d.startsWith(ALLOWANCE) && d.length === 138 && d.slice(74) === DEPOSIT_SPENDER;
+      if (!isBalance && !isAllowance) return 'only token balance reads';
       return p[1] === undefined || p[1] === 'latest' ? '' : 'bad block';
     }
     case 'eth_getLogs': {

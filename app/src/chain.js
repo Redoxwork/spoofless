@@ -149,11 +149,15 @@ export async function secondsPerBlock() {
   return spbCache;
 }
 
-const ERC20 = new ethers.Interface(['function balanceOf(address) view returns (uint256)']);
+const ERC20 = new ethers.Interface(['function balanceOf(address) view returns (uint256)', 'function allowance(address, address) view returns (uint256)']);
 export async function tokenBalance(token, owner) {
   const data = ERC20.encodeFunctionData('balanceOf', [owner]);
   const r = await call('eth_call', [{ to: token, data }, 'latest']);
   return BigInt(r);
+}
+export async function tokenAllowance(token, owner, spender) {
+  const data = ERC20.encodeFunctionData('allowance', [owner, spender]);
+  return BigInt(await call('eth_call', [{ to: token, data }, 'latest']));
 }
 export async function bnbBalance(owner) { return BigInt(await call('eth_getBalance', [owner, 'latest'])); }
 

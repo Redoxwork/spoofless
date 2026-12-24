@@ -19,6 +19,12 @@ export const TOKENS = {
 // Hinkal's docs say plain transfers to the pool are lost.
 export const HINKAL_POOL = '0x7cb60446d7635C68EDf1c568cac74A1f98c1Cfa4';
 
+// Hinkal's deposit contract on BNB Chain (DepositOnChainUtxos in @hinkal/common deploy data). It pulls the
+// coins in, so it is the spender the wallet approves for USDT and USDC.
+export const DEPOSIT_SPENDER = '0x5c678009c53b154dE1baE9a0b6daE5eB9cE902B0';
+const ERC20_ABI = ['function allowance(address owner, address spender) view returns (uint256)', 'function approve(address spender, uint256 amount) returns (bool)'];
+const ALLOWANCE_ERR = /exceeds allowance|insufficient allowance|allowance/i;
+
 const DONE = new Set(['completed']);
 const FAILED = new Set(['failed', 'deposit_failed']);
 
@@ -48,6 +54,36 @@ export async function connectHinkal(signer) {
   return prepareEthersHinkal(signer);
 }
 
+// USDT and USDC only (BNB needs no approval). Makes sure Hinkal's deposit contract may pull `need`
+// (the amount plus Hinkal's fees). If it may not, the wallet is asked for one approval of exactly that,
+// and the deposit waits until BNB Chain shows the approval both to Spoofless and to the wallet's own
+// node, because the wallet checks the deposit against its own node and a slow node rejects it.
+// readAllowance reads through Spoofless's own server; the wallet's node is read through the signer.
+export async function approveForDeposit({ signer, token, need, readAllowance, onStatus = () => {}, waitMs = 90000 }) {
+  const t = TOKENS[token];
+  if (!t || t.native || need <= 0n) return 'not needed';
+  const owner = await signer.getAddress();
+  const c = new ethers.Contract(t.address, ERC20_ABI, signer);
+  const viaUs = async () => { try { return await readAllowance(t.address, owner, DEPOSIT_SPENDER); } catch { return null; } };
+  const viaWallet = async () => { try { return BigInt(await c.allowance(owner, DEPOSIT_SPENDER)); } catch { return null; } };
+  const seen = async () => {
+    const [a, b] = await Promise.all([viaUs(), viaWallet()]);
+    if (a === null && b === null) return false;
+    return (a === null || a >= need) && (b === null || b >= need);
+  };
+  if (await seen()) return 'already approved';
+  onStatus({ step: 'approve' });
+  const tx = await c.approve(DEPOSIT_SPENDER, need);
+  onStatus({ step: 'approving', txHash: tx.hash });
+  const until = Date.now() + waitMs;
+  for (;;) {
+    if (await seen()) break;
+    if (Date.now() > until) throw new Error(`Your ${token} approval has not shown up on BNB Chain yet. Nothing was deposited. Wait a minute, then try again.`);
+    await new Promise((r) => setTimeout(r, 2500));
+  }
+  return tx.hash;
+}
+
 // parts: optional list of amounts that add up to `amount` (Split mode). One deposit pays them all.
 export async function sendPrivately({ hinkal, recipient, amount, parts, token = 'USDT', completionTime, onStatus = () => {} }) {
   const check = checkRecipient(recipient);
@@ -58,9 +94,17 @@ export async function sendPrivately({ hinkal, recipient, amount, parts, token = 
   if (list.some((u) => u <= 0n)) throw new Error('Amount must be more than zero.');
 
   onStatus({ step: 'deposit', text: 'Confirm the deposit in your wallet' });
-  const { depositTxHash, scheduleId } = await hinkal.depositAndWithdraw(
-    BNB_CHAIN_ID, t.address, list, list.map(() => check.address), completionTime,
-  );
+  const go = () => hinkal.depositAndWithdraw(BNB_CHAIN_ID, t.address, list, list.map(() => check.address), completionTime);
+  let out;
+  try { out = await go(); } catch (e) {
+    // A wallet node that has not caught up with a fresh approval rejects the deposit check.
+    // Nothing was sent in that case, so wait a few seconds and ask once more.
+    if (t.native || !ALLOWANCE_ERR.test(String(e?.shortMessage || e?.reason || e?.message || e))) throw e;
+    onStatus({ step: 'deposit-retry' });
+    await new Promise((r) => setTimeout(r, 6000));
+    out = await go();
+  }
+  const { depositTxHash, scheduleId } = out;
   onStatus({ step: 'scheduled', depositTxHash, scheduleId, completionTime });
   return { depositTxHash, scheduleId };
 }
