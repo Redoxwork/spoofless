@@ -179,6 +179,16 @@ export async function home(node) {
   paintFrom();
   const offWallet = onWallet(() => { paintFrom(); });
 
+  // Recent payees: the last addresses you paid from Spoofless (from this browser, never from wallet history).
+  const recent = [];
+  for (const a of [...store.activity].sort((x, y) => (y.created || 0) - (x.created || 0))) {
+    const t = String(a.to || '').toLowerCase();
+    if (checkRecipient(t).ok && !recent.includes(t)) recent.push(t);
+    if (recent.length >= 4) break;
+  }
+  const recentRow = recent.length ? h('div', { class: 'recent-row' }, h('span', { class: 'label', style: 'margin:0' }, 'Recent'),
+    h('div', { class: 'chips' }, recent.map((t) => h('button', { class: 'chip', type: 'button', title: t, onclick: () => { input.value = t; onAddr(); } },
+      store.contactFor(t)?.name || h('span', { style: 'font-family:var(--mono)' }, `${t.slice(0, 6)}\u2026${t.slice(-4)}`))))) : null;
   const chips = h('div', { class: 'chips' },
     store.contacts.map((c) => h('button', { class: 'chip', type: 'button', 'aria-pressed': c.address === to.toLowerCase() ? 'true' : 'false', onclick: () => { input.value = c.address; onAddr(); } }, c.name)),
     h('a', { class: 'chip', href: '#/contacts', style: 'display:inline-flex;align-items:center;gap:6px;text-decoration:none' }, h('span', { html: ICON.plus }), store.contacts.length ? 'Contacts' : 'Save a contact'));
@@ -261,17 +271,13 @@ export async function home(node) {
         heroTitle(),
         h('p', { class: 'lede' }, 'Wallets warn you when a fake address shows up. ', h('b', {}, 'Spoofless gives scammers nothing to copy.')),
         h('div', { class: 'card stack' },
-          fromRow, linkBanner,
+          fromRow, linkBanner, recentRow,
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'to' }, 'Pay to'), chips, input, h('span', { id: 'to-help', class: 'sr' }, 'Paste the full BNB Chain address of the person you are paying.'), addrView, status),
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'amt' }, 'Amount'), h('div', { class: 'amount' }, amt, coinSeg), balEl, coinNote),
           h('div', { class: 'field' }, h('span', { class: 'label' }, 'How it pays'), modeSeg, modeNote, delayBox),
           sum, netWrap, go,
           h('a', { class: 'paylink-chip', href: '#/getpaid' }, h('span', { class: 'pc-icon', html: ICON.link }), h('span', { class: 'pc-text' }, h('b', {}, 'Getting paid? Make a pay-me link'), h('span', {}, 'People pay you without copying your address')), h('span', { class: 'pc-go', html: ICON.arrow })))),
-      h('div', { class: 'stack' }, statCard(),
-        h('section', { class: 'card' }, h('p', { class: 'label' }, 'How it works'),
-          h('ol', { class: 'steps', style: 'margin-top:12px' },
-            [['You pay into Hinkal', 'Your wallet history shows a deposit, nothing more.'], ['Hinkal pays them later', 'From its own pool, at the time you pick.'], ['Scammers see no payee', 'No address to copy, so no fake arrives.']]
-              .map(([a, b], i) => h('li', { class: 'done' }, h('span', { class: 'b', style: 'background:var(--surface);border-color:var(--line);font:600 14px var(--mono)' }, String(i + 1)), h('div', {}, h('h3', {}, a), h('p', { class: 'muted small', style: 'margin:0' }, b)))))))),
+      h('div', { class: 'stack' }, statCard(), howItWorks())),
     h('section', { style: 'margin-top:28px' }, h('p', { class: 'label' }, 'Questions'), faq()),
     footer());
   if (to) onAddr(); else refresh();
@@ -705,6 +711,14 @@ export async function scan(node, addr) {
     h('div', { style: 'height:16px' }), out);
   if (addr) run(savedFor(addr) && example && addr.toLowerCase() === example.payer ? { aroundTx: sampleRef(example) } : {});
   return () => { left = true; runId++; };
+}
+
+// The three-step explainer, shown on Scan (moved from Pay so Pay has room for the send box).
+function howItWorks() {
+  return h('section', { class: 'card' }, h('p', { class: 'label' }, 'How it works'),
+          h('ol', { class: 'steps', style: 'margin-top:12px' },
+            [['You pay into Hinkal', 'Your wallet history shows a deposit, nothing more.'], ['Hinkal pays them later', 'From its own pool, at the time you pick.'], ['Scammers see no payee', 'No address to copy, so no fake arrives.']]
+              .map(([a, b], i) => h('li', { class: 'done' }, h('span', { class: 'b', style: 'background:var(--surface);border-color:var(--line);font:600 14px var(--mono)' }, String(i + 1)), h('div', {}, h('h3', {}, a), h('p', { class: 'muted small', style: 'margin:0' }, b))))));
 }
 
 // Saved fakes from our count keep only the first fake's transaction, so the others link to the fake address.

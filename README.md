@@ -54,6 +54,9 @@ Our first rule called an address fake when it shared the first 4 and last 4 char
 
 ## The app (`app/`)
 
+![How a Spoofless payment moves: you deposit into the Hinkal pool, Hinkal pays the payee later, and no transfer from you to the payee ever exists](docs/flow.svg)
+
+
 A web app that pays any BNB Chain address through Hinkal, so your wallet history shows a deposit into Hinkal and never the person you paid.
 
 ```mermaid
