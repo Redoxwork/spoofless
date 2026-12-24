@@ -678,3 +678,23 @@ a.pill-btn[href="#/connect"] { color: var(--ink); }
 .sf.still .sf-item.is-fake .sf-head::after, .sf.still .sf-item.is-fake .sf-tail::after { transform: none; }
 @media (max-width: 420px) { .sf { padding: 14px; } .sf-row { padding: 10px 11px; } }
 @media (prefers-reduced-motion: reduce) { .sf-item.is-fake .sf-mid .c.flip { color: var(--red); } }
+
+.sf.off *, .sf.off *::after { animation-play-state: paused !important; }
+.sf-foot { pointer-events: none; }
+.sf-foot.show { pointer-events: auto; }
+
+/* Home: How it works loops slowly. Gold runs down the line and each step's ring lights as it passes. */
+.flow-loop .steps li.done::before { background: var(--line); }
+.flow-loop .steps li { --k: 0; }
+.flow-loop .steps li:nth-child(2) { --k: 1; }
+.flow-loop .steps li:nth-child(3) { --k: 2; }
+.flow-loop .steps li::after { content: ""; position: absolute; left: 16px; top: 34px; bottom: 0; width: 2px; border-radius: 2px; background: var(--gold); transform-origin: top; transform: scaleY(0);
+  animation: flow-line 4.8s var(--e) infinite; animation-delay: calc(var(--k) * 1.2s + .35s); }
+.flow-loop .steps li:last-child::after { display: none; }
+.flow-loop .steps .b { position: relative; }
+.flow-loop .steps .b::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--gold); opacity: 0; transform: scale(.8);
+  animation: flow-ring 4.8s ease-out infinite; animation-delay: calc(var(--k) * 1.2s); }
+@keyframes flow-line { 0% { transform: scaleY(0); opacity: 1; } 22%, 70% { transform: scaleY(1); opacity: 1; } 86%, 100% { transform: scaleY(1); opacity: 0; } }
+@keyframes flow-ring { 0% { opacity: 0; transform: scale(.8); } 7% { opacity: 1; transform: scale(1); } 32%, 100% { opacity: 0; transform: scale(1.3); } }
+.flow-loop.off *::before, .flow-loop.off *::after { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) { .flow-loop .steps li::after, .flow-loop .steps .b::after { display: none; } .flow-loop .steps li.done::before { background: var(--gold); } }

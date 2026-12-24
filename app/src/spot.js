@@ -60,12 +60,26 @@ const wait = (ms, still) => new Promise((r) => setTimeout(r, still ? 0 : ms));
 export function spotFake(x) {
   const fakes = fakesOf(x);
   const box = h('div', { class: 'card sf' });
-  const start = () => play(box, x, fakes);
-  start();
+  // One watcher for the card's life: it starts the feed when the card is first seen, and pauses the
+  // idle wave while the card is off screen so nothing animates where no one can see it.
+  if ('IntersectionObserver' in window) {
+    box.io = new IntersectionObserver((es) => {
+      const e = es[es.length - 1];
+      box.visible = e.isIntersecting && e.intersectionRatio >= 0.3;
+      box.classList.toggle('off', !e.isIntersecting);
+      if (box.visible && box.onSeen) { const f = box.onSeen; box.onSeen = null; requestAnimationFrame(f); }
+    }, { threshold: [0, 0.3] });
+    box.io.observe(box);
+  }
+  box.stop = () => { box.run = -1; box.onSeen = null; box.io?.disconnect(); };
+  play(box, x, fakes);
   return box;
 }
 
 function play(box, x, fakes) {
+  if (box.run === -1) return;
+  const run = box.run = (box.run || 0) + 1; // a newer play (or leaving Home) makes older steps stop
+  const live = () => box.run === run;
   const still = reducedMotion();
   const real = { addr: x.payee, real: true };
   // A fixed order so every visit is the same puzzle; the real one is third.
@@ -92,15 +106,12 @@ function play(box, x, fakes) {
   const begin = () => {
     box.classList.add('in');
     decode(rows.map((r) => r.a), still).then(() => {
+      if (!live()) return;
       rows.forEach((r) => { r.btn.disabled = false; });
       box.classList.add('waiting');
     });
   };
-  if (still || !('IntersectionObserver' in window)) begin();
-  else {
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); requestAnimationFrame(begin); } }, { threshold: 0.3 });
-    io.observe(box);
-  }
+  if (still || !box.io || box.visible) begin(); else box.onSeen = begin;
 
   async function reveal(choice) {
     box.classList.remove('waiting');
@@ -125,6 +136,7 @@ function play(box, x, fakes) {
       }
     });
     await wait(900, still);
+    if (!live()) return;
     foot.replaceChildren(
       h('p', { class: 'small muted', style: 'margin:0' }, 'Same start, same end. Only the middle differs, and wallets hide the middle.'),
       h('div', { class: 'sf-actions' }, h('button', { class: 'btn primary', type: 'button', onclick: (e) => { e.currentTarget.disabled = true; spoofless(); } }, 'Now pay through Spoofless'),
@@ -137,6 +149,7 @@ function play(box, x, fakes) {
     say.replaceChildren(h('b', {}, 'The same payment through Spoofless.'));
     foot.classList.remove('show');
     await wait(620, still);
+    if (!live()) return;
     const a = addrEl(HINKAL_POOL);
     const row = h('div', { class: 'sf-item is-pool' },
       h('div', { class: 'sf-row' }, h('span', { class: 'sf-meta' }, 'Deposit into the Hinkal pool'), a, h('span', { class: 'sf-mark', 'aria-hidden': 'true' })),
@@ -144,6 +157,7 @@ function play(box, x, fakes) {
     list.replaceChildren(row);
     box.classList.remove('passing', 'revealed');
     await decode([a], still);
+    if (!live()) return;
     row.classList.add('settled');
     say.replaceChildren(h('b', {}, 'With Spoofless there\'s nothing to spot.'));
     foot.replaceChildren(

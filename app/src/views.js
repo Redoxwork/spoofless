@@ -725,6 +725,11 @@ export async function scan(node, addr) {
 export async function landing(node) {
   const x = P.examples?.[0];
   const tryBtn = () => h('a', { class: 'btn primary', href: '#/pay' }, 'Try Spoofless');
+  const spot = x ? spotFake(x) : null;
+  // How it works gets a slow loop: gold runs down the line and each step lights as it passes.
+  const how = howItWorks(); how.classList.add('flow-loop');
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => how.classList.toggle('off', !es.some((e) => e.isIntersecting))) : null;
+  io?.observe(how);
   node.append(
     h('section', { class: 'home-hero' },
       h('div', {},
@@ -732,10 +737,11 @@ export async function landing(node) {
         h('h1', {}, 'Scammers copy the address you just paid.'),
         h('p', { class: 'lede' }, 'Minutes after you pay someone, a look-alike address lands in your wallet history, hoping you copy it next time. Spoofless pays through Hinkal, so ', h('b', {}, 'there is nothing to copy.')),
         h('div', { class: 'home-cta' }, tryBtn(), h('a', { class: 'linkbtn', href: '#/scan' }, 'Check your own wallet'))),
-      x ? spotFake(x) : null),
-    h('section', { class: 'home-two' }, statCard(), howItWorks()),
+      spot),
+    h('section', { class: 'home-two' }, statCard(), how),
     h('section', { class: 'home-band' }, h('div', {}, h('h2', {}, 'Pay without leaving a trail.'), h('p', {}, 'USDT, USDC or BNB. No sign up. Your wallet pays Hinkal, Hinkal pays them.')), tryBtn()),
     footer());
+  return () => { spot?.stop(); io?.disconnect(); };
 }
 
 // The three-step explainer, shown on Scan (moved from Pay so Pay has room for the send box).

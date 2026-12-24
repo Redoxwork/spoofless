@@ -85,19 +85,22 @@ export async function copy(text, what = 'Copied') {
   try { await navigator.clipboard.writeText(text); toast(what); } catch { toast('Copy failed. Long-press to copy instead.', 'bad'); }
 }
 
-// Count a number up once when it scrolls into view.
+// Count a number up once when it scrolls into view. A number that leaves the page before it was
+// ever seen (a page switch) has its watcher dropped, so watchers never pile up.
+const waiting = new Map();
+addEventListener('hashchange', () => setTimeout(() => { for (const [io, el] of waiting) if (!el.isConnected) { io.disconnect(); waiting.delete(io); } }, 0));
 export function countUp(el, to, { decimals = 0, suffix = '' } = {}) {
   const show = (v) => { el.textContent = v.toFixed(decimals) + suffix; };
   if (reducedMotion()) return show(to);
   show(0);
   const io = new IntersectionObserver((ents) => {
     if (!ents.some((e) => e.isIntersecting)) return;
-    io.disconnect();
+    io.disconnect(); waiting.delete(io);
     const t0 = performance.now(), dur = 900;
     const step = (t) => { const k = Math.min(1, (t - t0) / dur); show(to * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   });
-  io.observe(el);
+  io.observe(el); waiting.set(io, el);
 }
 
 // ---- icons (inline SVG, stroke = currentColor) ----

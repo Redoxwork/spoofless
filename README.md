@@ -72,6 +72,7 @@ flowchart LR
 
 What is in it:
 
+- **Home, Spot the fake**: a real BNB wallet from the Dec 23 count shows its real payee next to the three look-alike addresses scammers planted after the payment. You guess which one was really paid, the fakes are revealed with BscScan links, then the same payment through Spoofless leaves one Hinkal deposit and nothing to copy.
 - **Pay**: checks the pasted address against your own recent payments (not a blocklist), shows the full address in groups, warns on first-time recipients, then a preview of what is public and what is hidden.
 - **Payment modes**: Instant, Standard (random 2 to 60 minutes, the default), Schedule (pick a time within 24 hours) and Split (two unequal parts), each with its arrival time and how much it hides.
 - **Coins**: USDT, USDC or BNB, all through Hinkal's BNB Chain pool. The fake-address counts above come from USDT and USDC payments, the ones scammers copy most.
