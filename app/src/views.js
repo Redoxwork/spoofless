@@ -8,6 +8,7 @@ import { checkRecipient, connectHinkal, sendPrivately, waitForPayout, recoverStu
 import proofData from './data/proof.json';
 import RUNS from './data/runs.json';
 import { savedFor, savedScan } from './snapshot.js';
+import { spotFake } from './spot.js';
 
 const P = proofData.public, HK = proofData.hinkal;
 const hinkalAlsoPublic = (HK.faked_examples || []).filter((x) => x.also_paid_in_public).length;
@@ -266,7 +267,7 @@ export async function home(node) {
   const coinSeg = h('div', { class: 'coin-seg', role: 'radiogroup', 'aria-label': 'Coin' }, ...['USDT', 'USDC', 'BNB'].map((c) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(c === tok), onclick: () => { if (tok === c) return; tok = c; for (const b of coinSeg.children) b.setAttribute('aria-checked', String(b.textContent === tok)); coinNote.hidden = tok !== 'BNB'; if (tok !== 'BNB') amt.value = amt.value.replace(/(\.\d{2})\d+$/, '$1'); if (tok === 'BNB' && viaLink && viaLink.amount && amt.value === String(viaLink.amount)) amt.value = ''; balance = null; loadBal(); refresh(); } }, c)));
 
   node.append(
-    h('section', { class: 'grid two' },
+    h('section', { class: 'pay-solo' },
       h('div', { class: 'stack' },
         heroTitle(),
         h('p', { class: 'lede' }, 'Wallets warn you when a fake address shows up. ', h('b', {}, 'Spoofless gives scammers nothing to copy.')),
@@ -276,14 +277,20 @@ export async function home(node) {
           h('div', { class: 'field' }, h('label', { class: 'label', for: 'amt' }, 'Amount'), h('div', { class: 'amount' }, amt, coinSeg), balEl, coinNote),
           h('div', { class: 'field' }, h('span', { class: 'label' }, 'How it pays'), modeSeg, modeNote, delayBox),
           sum, netWrap, go,
-          h('a', { class: 'paylink-chip', href: '#/getpaid' }, h('span', { class: 'pc-icon', html: ICON.link }), h('span', { class: 'pc-text' }, h('b', {}, 'Getting paid? Make a pay-me link'), h('span', {}, 'People pay you without copying your address')), h('span', { class: 'pc-go', html: ICON.arrow })))),
-      h('div', { class: 'stack' }, statCard(), howItWorks())),
+          h('a', { class: 'paylink-chip', href: '#/getpaid' }, h('span', { class: 'pc-icon', html: ICON.link }), h('span', { class: 'pc-text' }, h('b', {}, 'Getting paid? Make a pay-me link'), h('span', {}, 'People pay you without copying your address')), h('span', { class: 'pc-go', html: ICON.arrow }))))),
     h('section', { style: 'margin-top:28px' }, h('p', { class: 'label' }, 'Questions'), faq()),
     footer());
   if (to) onAddr(); else refresh();
   const onMeter = () => { const box = node.querySelector('[data-meterline]'); if (box) box.replaceChildren(meterLine(window.__meter)); };
   addEventListener('spoofless:meter', onMeter);
-  return () => { removeEventListener('spoofless:meter', onMeter); clearTimeout(timer); offWallet(); };
+  return () => {
+    removeEventListener('spoofless:meter', onMeter); clearTimeout(timer); offWallet();
+    // Leaving Pay for Home, Scan and so on keeps what was typed (the Send button saves its own draft for the preview).
+    if (!/^#\/preview/.test(location.hash) && (input.value.trim() || amt.value)) {
+      const keep = viaLink && input.value.trim().toLowerCase() === String(viaLink.to).toLowerCase() ? { ...viaLink } : {};
+      sessionStorage.setItem(DRAFT, JSON.stringify({ ...keep, to: input.value.trim().slice(0, 64), amount: amt.value, token: tok }));
+    }
+  };
 }
 
 function fakeAlert(check, pasted, usereal, onOverride) {
@@ -708,9 +715,27 @@ export async function scan(node, addr) {
     h('h1', {}, 'Scan a wallet'), h('p', { class: 'lede' }, 'See every fake that scammers planted after its payments. Any BNB wallet. No login, no wallet connect needed.'),
     h('div', { class: 'card stack' }, h('label', { class: 'label' }, 'BNB address'), input, h('div', { class: 'row', style: 'flex-wrap:wrap' }, hours, go)),
     example ? h('p', { class: 'small muted' }, 'Or try a real wallet from our count: ', h('button', { class: 'linkbtn', onclick: () => { input.value = example.payer; run({ aroundTx: sampleRef(example) }); } }, 'one that got faked after a payment on BNB')) : null,
-    h('div', { style: 'height:16px' }), out);
+    h('div', { style: 'height:16px' }), out,
+    h('section', { class: 'grid two scan-why' }, statCard(), howItWorks()));
   if (addr) run(savedFor(addr) && example && addr.toLowerCase() === example.payer ? { aroundTx: sampleRef(example) } : {});
   return () => { left = true; runId++; };
+}
+
+// Home: the problem in one line, Spot the fake on a real wallet from our count, the numbers, and a way in.
+export async function landing(node) {
+  const x = P.examples?.[0];
+  const tryBtn = () => h('a', { class: 'btn primary', href: '#/pay' }, 'Try Spoofless');
+  node.append(
+    h('section', { class: 'home-hero' },
+      h('div', {},
+        h('p', { class: 'home-eyebrow' }, 'Private payments on BNB Chain'),
+        h('h1', {}, 'Scammers copy the address you just paid.'),
+        h('p', { class: 'lede' }, 'Minutes after you pay someone, a look-alike address lands in your wallet history, hoping you copy it next time. Spoofless pays through Hinkal, so ', h('b', {}, 'there is nothing to copy.')),
+        h('div', { class: 'home-cta' }, tryBtn(), h('a', { class: 'linkbtn', href: '#/scan' }, 'Check your own wallet'))),
+      x ? spotFake(x) : null),
+    h('section', { class: 'home-two' }, statCard(), howItWorks()),
+    h('section', { class: 'home-band' }, h('div', {}, h('h2', {}, 'Pay without leaving a trail.'), h('p', {}, 'USDT, USDC or BNB. No sign up. Your wallet pays Hinkal, Hinkal pays them.')), tryBtn()),
+    footer());
 }
 
 // The three-step explainer, shown on Scan (moved from Pay so Pay has room for the send box).

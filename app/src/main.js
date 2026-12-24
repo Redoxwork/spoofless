@@ -4,9 +4,10 @@ import { session, onWallet, openConnect, restoreWallet, switchToBnb, disconnect,
 import { networkMeter, tokenBalance, USDT } from './chain.js';
 import * as V from './views.js';
 
-const TABS = [['pay', 'Pay', ICON.pay], ['scan', 'Scan', ICON.scan], ['activity', 'Activity', ICON.activity], ['proof', 'Proof', ICON.proof]];
+const HOME_ICON = LOGO.replace('logo-mark', 'tab-logo');
+const TABS = [['home', 'Home', HOME_ICON], ['pay', 'Pay', ICON.pay], ['scan', 'Scan', ICON.scan], ['activity', 'Activity', ICON.activity], ['proof', 'Proof', ICON.proof]];
 const ROUTES = {
-  '': V.home, pay: V.home, preview: V.preview, sent: V.sent, scan: V.scan, activity: V.activity, track: V.tracker,
+  '': V.landing, home: V.landing, pay: V.home, preview: V.preview, sent: V.sent, scan: V.scan, activity: V.activity, track: V.tracker,
   proof: V.proof, settings: V.settings, help: V.help, connect: V.connectView, contacts: V.contacts, getpaid: V.getPaid, p: V.openLink,
 };
 
@@ -14,7 +15,7 @@ function parseRoute() {
   const [name = '', ...rest] = location.hash.replace(/^#\/?/, '').split('/');
   return { name, args: rest.map((x) => { try { return decodeURIComponent(x); } catch { return ''; } }) };
 }
-const tabOf = (name) => ({ '': 'pay', pay: 'pay', preview: 'pay', sent: 'pay', track: 'activity', settings: '', help: '', connect: '', contacts: '', getpaid: 'pay', p: 'pay' }[name] ?? name);
+const tabOf = (name) => ({ '': 'home', pay: 'pay', preview: 'pay', sent: 'pay', track: 'activity', settings: '', help: '', connect: '', contacts: '', getpaid: 'pay', p: 'pay' }[name] ?? name);
 
 function navLinks(cls) {
   const { name } = parseRoute();
@@ -31,7 +32,7 @@ function meterEl() {
     h('span', { class: 'bars', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { class: 'm-word' }, h('span', { class: 'm-bnb' }, 'BNB '), words[meter.level]));
 }
 async function refreshMeter() {
-  if (!['', 'pay', 'preview'].includes(parseRoute().name)) return;
+  if (!['pay', 'preview'].includes(parseRoute().name)) return;
   try { meter = await networkMeter(); meter.at = Date.now(); window.__meter = meter; $$meters(); dispatchEvent(new Event('spoofless:meter')); } catch { /* keep last */ }
 }
 function $$meters() { document.querySelectorAll('[data-meter]').forEach((n) => n.replaceChildren(meterEl())); }
@@ -87,7 +88,7 @@ function onHome(e) {
   e.preventDefault();
   if (window.__spooflessSending) { toast('Your payment is going through. Stay on this page until it is done.'); return; }
   playIntro();
-  if (['', 'pay'].includes(parseRoute().name)) scrollTo({ top: 0 });
+  if (['', 'home'].includes(parseRoute().name)) scrollTo({ top: 0 });
   else location.hash = '#/';
 }
 
