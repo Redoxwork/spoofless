@@ -278,7 +278,7 @@ export async function home(node) {
           h('div', { class: 'field' }, h('span', { class: 'label' }, 'How it pays'), modeSeg, modeNote, delayBox),
           sum, netWrap, go,
           h('a', { class: 'paylink-chip', href: '#/getpaid' }, h('span', { class: 'pc-icon', html: ICON.link }), h('span', { class: 'pc-text' }, h('b', {}, 'Getting paid? Make a pay-me link'), h('span', {}, 'People pay you without copying your address')), h('span', { class: 'pc-go', html: ICON.arrow }))))),
-    h('section', { style: 'margin-top:28px' }, h('p', { class: 'label' }, 'Questions'), faq()),
+    h('section', { class: 'pay-solo', style: 'margin-top:28px' }, h('p', { class: 'label' }, 'Questions'), faq()),
     footer());
   if (to) onAddr(); else refresh();
   const onMeter = () => { const box = node.querySelector('[data-meterline]'); if (box) box.replaceChildren(meterLine(window.__meter)); };
