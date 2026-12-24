@@ -400,7 +400,7 @@ export async function preview(node) {
         // What Hinkal pulls (its fee is grossed up, so a hair over 0.25%): an earlier approval this big is reused.
         const enough = ethers.parseUnits((Math.ceil((total * 1.001 + 0.001) * 1e4) / 1e4).toFixed(4), TOKENS[tok].decimals);
         const done = await approveForDeposit({ signer: session.signer, token: tok, need, enough, readAllowance: tokenAllowance, readReceipt: txReceipt,
-          onStatus: (s) => { if (s.step === 'approving') { pr.to(S.approve, `Waiting for BNB Chain to confirm the ${tok} approval `); pr.el.children[S.approve]?.lastElementChild?.append(h('a', { class: 'scan-link', href: txUrl(s.txHash), target: '_blank', rel: 'noopener' }, 'see it on BscScan')); } } });
+          onStatus: (s) => { if (s.step === 'approve') pr.to(S.approve, `Approve ${ethers.formatUnits(need, TOKENS[tok].decimals)} ${tok} in your wallet (your approval now: ${s.have === null || s.have === undefined ? 'unknown' : ethers.formatUnits(s.have, TOKENS[tok].decimals)} ${tok}). Keep the amount your wallet shows.`); if (s.step === 'approving') { pr.to(S.approve, `Waiting for BNB Chain to confirm the ${tok} approval `); pr.el.children[S.approve]?.lastElementChild?.append(h('a', { class: 'scan-link', href: txUrl(s.txHash), target: '_blank', rel: 'noopener' }, 'see it on BscScan')); } } });
         pr.to(S.approve, done === 'already approved' ? `${tok} already approved` : `${tok} approved`);
       }
       pr.to(S.deposit, 'Confirm the deposit in your wallet.');
