@@ -22,11 +22,23 @@ const need = ethers.parseUnits('5.07', 18);
   const r = await approveForDeposit({ signer: sg, token: 'USDT', need, readAllowance: async () => { polls++; return sg.sent.length && polls > 1 ? need : 0n; }, onStatus: (s) => steps.push(s.step) });
   const d = sg.sent[0] ? iface.decodeFunctionData('approve', sg.sent[0].data) : [];
   ok('approval asked once, to Hinkal deposit contract, exact amount', sg.sent.length === 1 && sg.sent[0].to.toLowerCase() === TOKENS.USDT.address.toLowerCase() && d[0] === ethers.getAddress(DEPOSIT_SPENDER) && d[1] === need, `${d[0]} ${d[1] ? ethers.formatUnits(d[1], 18) : ''}`);
-  ok('waits until both readers see it', r === '0xabc' && steps.join() === 'approve,approving', steps.join()); }
+  ok('waits until BNB Chain shows it', r === '0xabc' && steps.join() === 'approve,approving', steps.join()); }
 // 3. never shows up: plain error, nothing deposited
 { const sg = fakeSigner({ walletAllowance: () => 0n }); let e = null;
-  try { await approveForDeposit({ signer: sg, token: 'USDT', need, readAllowance: async () => 0n, waitMs: 3000 }); } catch (x) { e = x; }
+  try { await approveForDeposit({ signer: sg, token: 'USDT', need, readAllowance: async () => 0n, waitMs: 3000, everyMs: 200 }); } catch (x) { e = x; }
   ok('approval never seen: stops with a plain message', e && /has not shown up on BNB Chain yet. Nothing was deposited/.test(e.message), e?.message); }
+// 2b. wallet extension never answers reads: our server decides, no hang
+{ const sg = fakeSigner({ walletAllowance: () => 0n }); sg.call = () => new Promise(() => {}); let polls = 0; const t0 = Date.now();
+  const r = await approveForDeposit({ signer: sg, token: 'USDT', need, everyMs: 200, readAllowance: async () => (++polls > 2 ? need : 0n) });
+  ok('wallet never answers a read: still continues', r === '0xabc' && Date.now() - t0 < 20000, `${Date.now() - t0} ms`); }
+// 2c. approval mined but failed
+{ const sg = fakeSigner({ walletAllowance: () => 0n }); let e = null;
+  try { await approveForDeposit({ signer: sg, token: 'USDT', need, everyMs: 100, readAllowance: async () => 0n, readReceipt: async () => ({ status: '0x0' }) }); } catch (x) { e = x; }
+  ok('failed approval: plain message', e && /approval failed on BNB Chain/.test(e.message), e?.message); }
+// 2d. approved less than needed (edited in the wallet)
+{ const sg = fakeSigner({ walletAllowance: () => 0n }); let e = null;
+  try { await approveForDeposit({ signer: sg, token: 'USDT', need, everyMs: 100, readAllowance: async () => ethers.parseUnits('5', 18), readReceipt: async () => ({ status: '0x1' }) }); } catch (x) { e = x; }
+  ok('approved too little: says so', e && /approved less USDT than the deposit needs \(5.07 USDT\)/.test(e.message), e?.message); }
 // 4. our server down: falls back to the wallet's own read
 { const sg = fakeSigner({ walletAllowance: () => need }); const r = await approveForDeposit({ signer: sg, token: 'USDC', need, readAllowance: async () => { throw new Error('down'); } });
   ok('server down: wallet read decides', r === 'already approved'); }
@@ -40,11 +52,13 @@ const need = ethers.parseUnits('5.07', 18);
 // 7. deposit retry once on an allowance error
 const H = (fails, msg) => { let n = 0; return { calls: () => n, depositAndWithdraw: async () => { n++; if (n <= fails) throw new Error(msg); return { depositTxHash: '0xdep', scheduleId: 's1' }; } }; };
 { const h = H(1, 'execution reverted: "BEP20: transfer amount exceeds allowance"'); const st = [];
-  const r = await sendPrivately({ hinkal: h, recipient: '0x1ba97f34f30e55619a5642ba49fc3d22657d497c', amount: '5', token: 'USDT', completionTime: 0, onStatus: (s) => st.push(s.step) });
+  const r = await sendPrivately({ hinkal: h, recipient: '0x1ba97f34f30e55619a5642ba49fc3d22657d497c', amount: '5', token: 'USDT', completionTime: 0, retryWaits: [10, 10, 10, 10], onStatus: (s) => st.push(s.step) });
   ok('allowance error: one retry, then the deposit goes', r.depositTxHash === '0xdep' && h.calls() === 2 && st.includes('deposit-retry'), `${h.calls()} calls`); }
-{ const h = H(2, 'BEP20: transfer amount exceeds allowance'); let e = null;
-  try { await sendPrivately({ hinkal: h, recipient: '0x1ba97f34f30e55619a5642ba49fc3d22657d497c', amount: '5', token: 'USDT', completionTime: 0 }); } catch (x) { e = x; }
-  ok('two allowance errors: stops, no endless loop', e && h.calls() === 2, `${h.calls()} calls`); }
+{ const h = H(9, 'BEP20: transfer amount exceeds allowance'); let e = null;
+  try { await sendPrivately({ hinkal: h, recipient: '0x1ba97f34f30e55619a5642ba49fc3d22657d497c', amount: '5', token: 'USDT', completionTime: 0, retryWaits: [10, 10, 10, 10] }); } catch (x) { e = x; }
+  ok('allowance error every time: 5 tries, then stops', e && h.calls() === 5, `${h.calls()} calls`); }
+{ const h = H(3, 'exceeds allowance'); const r = await sendPrivately({ hinkal: h, recipient: '0x1ba97f34f30e55619a5642ba49fc3d22657d497c', amount: '5', token: 'USDT', completionTime: 0, retryWaits: [10, 10, 10, 10] });
+  ok('slow wallet node: goes through on the 4th try', r.depositTxHash === '0xdep' && h.calls() === 4, `${h.calls()} calls`); }
 { const h = H(1, 'something else'); let e = null;
   try { await sendPrivately({ hinkal: h, recipient: '0x1ba97f34f30e55619a5642ba49fc3d22657d497c', amount: '5', token: 'USDT', completionTime: 0 }); } catch (x) { e = x; }
   ok('other errors: no retry', e && h.calls() === 1); }

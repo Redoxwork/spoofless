@@ -155,6 +155,7 @@ export async function tokenBalance(token, owner) {
   const r = await call('eth_call', [{ to: token, data }, 'latest']);
   return BigInt(r);
 }
+export async function txReceipt(hash) { return call('eth_getTransactionReceipt', [hash], 3); }
 export async function tokenAllowance(token, owner, spender) {
   const data = ERC20.encodeFunctionData('allowance', [owner, spender]);
   return BigInt(await call('eth_call', [{ to: token, data }, 'latest']));

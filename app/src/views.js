@@ -3,7 +3,7 @@ import { h, $, ICON, LOGO, addrChunks, scanLink, txUrl, addrUrl, shortHash, fmtU
 import { store, TIMING } from './store.js';
 import { MODES, DELAYS, windowFor, completionFor, splitParts, etaText, etaParts } from './modes.js';
 import { session, openConnect, switchToBnb, explain, disconnect, onWallet } from './wallet.js';
-import { checkPasted, scanWallet, fakesSince, tokenBalance, bnbBalance, networkMeter, head, USDT, lookalike, serverReport, historyRefused, tokenAllowance } from './chain.js';
+import { checkPasted, scanWallet, fakesSince, tokenBalance, bnbBalance, networkMeter, head, USDT, lookalike, serverReport, historyRefused, tokenAllowance, txReceipt } from './chain.js';
 import { checkRecipient, connectHinkal, sendPrivately, approveForDeposit, waitForPayout, recoverStuck, TOKENS } from './privateSend.js';
 import proofData from './data/proof.json';
 import RUNS from './data/runs.json';
@@ -397,13 +397,13 @@ export async function preview(node) {
         // Exactly the amount plus Hinkal's fees, with a small cushion in case the relayer fee moves before the deposit.
         const total = relayer !== null ? amount * (1 + FEE) + relayer * nPay : amount * (1 + FEE) * 1.02 + 0.1;
         const need = ethers.parseUnits((Math.ceil((total * 1.01 + 0.01) * 100) / 100).toFixed(2), TOKENS[tok].decimals);
-        const done = await approveForDeposit({ signer: session.signer, token: tok, need, readAllowance: tokenAllowance,
-          onStatus: (s) => { if (s.step === 'approving') pr.to(S.approve, `Waiting for BNB Chain to confirm the ${tok} approval`); } });
+        const done = await approveForDeposit({ signer: session.signer, token: tok, need, readAllowance: tokenAllowance, readReceipt: txReceipt,
+          onStatus: (s) => { if (s.step === 'approving') { pr.to(S.approve, `Waiting for BNB Chain to confirm the ${tok} approval `); pr.el.children[S.approve]?.lastElementChild?.append(h('a', { class: 'scan-link', href: txUrl(s.txHash), target: '_blank', rel: 'noopener' }, 'see it on BscScan')); } } });
         pr.to(S.approve, done === 'already approved' ? `${tok} already approved` : `${tok} approved`);
       }
       pr.to(S.deposit, 'Confirm the deposit in your wallet.');
       const res = await sendPrivately({ hinkal, recipient: d.to, amount: d.amount, parts, token: tok, completionTime,
-        onStatus: (s) => { if (s.step === 'deposit-retry') pr.to(S.deposit, 'BNB Chain was a moment behind. Asking your wallet once more.'); } });
+        onStatus: (s) => { if (s.step === 'deposit-retry') pr.to(S.deposit, `Your wallet hasn't caught up with the approval yet. Asking again (${s.attempt} of 4)...`); } });
       const due = completionTime ? completionTime : Math.floor(Date.now() / 1000) + 180;
       pr.to(S.sched, `Payout scheduled, arrives by ${timeOf(due * 1000)}`); pr.to(S.sched + 1);
       const item = store.addActivity({ id: res.scheduleId, scheduleId: res.scheduleId, depositTx: res.depositTxHash, token: tok, to: d.to.toLowerCase(), from: session.address, amount, fee: amount * FEE, relayerFee: relayer !== null ? relayer * nPay : null, completionTime: due, mode, parts, created: Date.now(), startBlock: block, status: 'scheduled', justSent: true });

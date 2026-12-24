@@ -56,36 +56,40 @@ export async function connectHinkal(signer) {
 
 // USDT and USDC only (BNB needs no approval). Makes sure Hinkal's deposit contract may pull `need`
 // (the amount plus Hinkal's fees). If it may not, the wallet is asked for one approval of exactly that,
-// and the deposit waits until BNB Chain shows the approval both to Spoofless and to the wallet's own
-// node, because the wallet checks the deposit against its own node and a slow node rejects it.
-// readAllowance reads through Spoofless's own server; the wallet's node is read through the signer.
-export async function approveForDeposit({ signer, token, need, readAllowance, onStatus = () => {}, waitMs = 90000 }) {
+// and the deposit waits until BNB Chain shows the approval. Spoofless reads the chain through its own
+// server (readAllowance, readReceipt); the wallet's own node is only asked with a short time limit,
+// because some wallet extensions never answer a read while they are busy.
+const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
+export async function approveForDeposit({ signer, token, need, readAllowance, readReceipt = async () => null, onStatus = () => {}, waitMs = 120000, everyMs = 2500 }) {
   const t = TOKENS[token];
   if (!t || t.native || need <= 0n) return 'not needed';
   const owner = await signer.getAddress();
   const c = new ethers.Contract(t.address, ERC20_ABI, signer);
-  const viaUs = async () => { try { return await readAllowance(t.address, owner, DEPOSIT_SPENDER); } catch { return null; } };
-  const viaWallet = async () => { try { return BigInt(await c.allowance(owner, DEPOSIT_SPENDER)); } catch { return null; } };
-  const seen = async () => {
-    const [a, b] = await Promise.all([viaUs(), viaWallet()]);
-    if (a === null && b === null) return false;
-    return (a === null || a >= need) && (b === null || b >= need);
-  };
-  if (await seen()) return 'already approved';
+  const viaUs = async () => within(readAllowance(t.address, owner, DEPOSIT_SPENDER).catch(() => null), 8000);
+  const viaWallet = async () => within(c.allowance(owner, DEPOSIT_SPENDER).then(BigInt).catch(() => null), 4000);
+  const have = async () => { const a = await viaUs(); return a !== null ? a : viaWallet(); };
+  const before = await have();
+  if (before !== null && before >= need) return 'already approved';
   onStatus({ step: 'approve' });
   const tx = await c.approve(DEPOSIT_SPENDER, need);
   onStatus({ step: 'approving', txHash: tx.hash });
   const until = Date.now() + waitMs;
+  let minedLow = 0;
   for (;;) {
-    if (await seen()) break;
-    if (Date.now() > until) throw new Error(`Your ${token} approval has not shown up on BNB Chain yet. Nothing was deposited. Wait a minute, then try again.`);
-    await new Promise((r) => setTimeout(r, 2500));
+    const a = await have();
+    if (a !== null && a >= need) break;
+    const rc = await within(readReceipt(tx.hash).catch(() => null), 8000);
+    if (rc && rc.status !== undefined && BigInt(rc.status) === 0n) throw new Error(`Your ${token} approval failed on BNB Chain, so nothing was deposited. Try again.`);
+    // Mined but the approved amount is below what Hinkal pulls (for example, edited lower in the wallet).
+    if (rc && a !== null && a < need && ++minedLow >= 3) throw new Error(`Your wallet approved less ${token} than the deposit needs (${ethers.formatUnits(need, t.decimals)} ${token}). Nothing was deposited. Try again and keep the amount your wallet suggests.`);
+    if (Date.now() > until) throw new Error(`Your ${token} approval has not shown up on BNB Chain yet. Nothing was deposited. Wait a minute, then try again: if it went through, Spoofless skips straight to the deposit.`);
+    await new Promise((r) => setTimeout(r, everyMs));
   }
   return tx.hash;
 }
 
 // parts: optional list of amounts that add up to `amount` (Split mode). One deposit pays them all.
-export async function sendPrivately({ hinkal, recipient, amount, parts, token = 'USDT', completionTime, onStatus = () => {} }) {
+export async function sendPrivately({ hinkal, recipient, amount, parts, token = 'USDT', completionTime, onStatus = () => {}, retryWaits = [6000, 10000, 15000, 20000] }) {
   const check = checkRecipient(recipient);
   if (!check.ok) throw new Error(check.reason);
   const t = TOKENS[token];
@@ -95,14 +99,15 @@ export async function sendPrivately({ hinkal, recipient, amount, parts, token = 
 
   onStatus({ step: 'deposit', text: 'Confirm the deposit in your wallet' });
   const go = () => hinkal.depositAndWithdraw(BNB_CHAIN_ID, t.address, list, list.map(() => check.address), completionTime);
+  // A wallet whose own node has not caught up with a fresh approval rejects the deposit check
+  // ("exceeds allowance") before anything is sent. Wait and ask again, a few times, then give up.
   let out;
-  try { out = await go(); } catch (e) {
-    // A wallet node that has not caught up with a fresh approval rejects the deposit check.
-    // Nothing was sent in that case, so wait a few seconds and ask once more.
-    if (t.native || !ALLOWANCE_ERR.test(String(e?.shortMessage || e?.reason || e?.message || e))) throw e;
-    onStatus({ step: 'deposit-retry' });
-    await new Promise((r) => setTimeout(r, 6000));
-    out = await go();
+  for (let k = 0; ; k++) {
+    try { out = await go(); break; } catch (e) {
+      if (t.native || k >= retryWaits.length || !ALLOWANCE_ERR.test(String(e?.shortMessage || e?.reason || e?.message || e))) throw e;
+      onStatus({ step: 'deposit-retry', attempt: k + 1 });
+      await new Promise((r) => setTimeout(r, retryWaits[k]));
+    }
   }
   const { depositTxHash, scheduleId } = out;
   onStatus({ step: 'scheduled', depositTxHash, scheduleId, completionTime });
