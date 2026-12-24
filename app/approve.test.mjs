@@ -39,6 +39,9 @@ const need = ethers.parseUnits('5.07', 18);
 { const sg = fakeSigner({ walletAllowance: () => 0n }); let e = null;
   try { await approveForDeposit({ signer: sg, token: 'USDT', need, everyMs: 100, readAllowance: async () => ethers.parseUnits('5', 18), readReceipt: async () => ({ status: '0x1' }) }); } catch (x) { e = x; }
   ok('approved too little: says so', e && /approved less USDT than the deposit needs \(5.07 USDT\)/.test(e.message), e?.message); }
+// 2e. an earlier approval of 5.10 covers a new need of 5.11 when what Hinkal pulls is 5.04: no new prompt
+{ const sg = fakeSigner({ walletAllowance: () => 0n }); const r = await approveForDeposit({ signer: sg, token: 'USDT', need: ethers.parseUnits('5.11', 18), enough: ethers.parseUnits('5.0376', 18), readAllowance: async () => ethers.parseUnits('5.10', 18) });
+  ok('earlier approval that covers the pull is reused', r === 'already approved' && sg.sent.length === 0); }
 // 4. our server down: falls back to the wallet's own read
 { const sg = fakeSigner({ walletAllowance: () => need }); const r = await approveForDeposit({ signer: sg, token: 'USDC', need, readAllowance: async () => { throw new Error('down'); } });
   ok('server down: wallet read decides', r === 'already approved'); }

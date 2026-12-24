@@ -397,7 +397,9 @@ export async function preview(node) {
         // Exactly the amount plus Hinkal's fees, with a small cushion in case the relayer fee moves before the deposit.
         const total = relayer !== null ? amount * (1 + FEE) + relayer * nPay : amount * (1 + FEE) * 1.02 + 0.1;
         const need = ethers.parseUnits((Math.ceil((total * 1.01 + 0.01) * 100) / 100).toFixed(2), TOKENS[tok].decimals);
-        const done = await approveForDeposit({ signer: session.signer, token: tok, need, readAllowance: tokenAllowance, readReceipt: txReceipt,
+        // What Hinkal pulls (its fee is grossed up, so a hair over 0.25%): an earlier approval this big is reused.
+        const enough = ethers.parseUnits((Math.ceil((total * 1.001 + 0.001) * 1e4) / 1e4).toFixed(4), TOKENS[tok].decimals);
+        const done = await approveForDeposit({ signer: session.signer, token: tok, need, enough, readAllowance: tokenAllowance, readReceipt: txReceipt,
           onStatus: (s) => { if (s.step === 'approving') { pr.to(S.approve, `Waiting for BNB Chain to confirm the ${tok} approval `); pr.el.children[S.approve]?.lastElementChild?.append(h('a', { class: 'scan-link', href: txUrl(s.txHash), target: '_blank', rel: 'noopener' }, 'see it on BscScan')); } } });
         pr.to(S.approve, done === 'already approved' ? `${tok} already approved` : `${tok} approved`);
       }

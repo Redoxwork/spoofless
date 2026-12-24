@@ -60,7 +60,7 @@ export async function connectHinkal(signer) {
 // server (readAllowance, readReceipt); the wallet's own node is only asked with a short time limit,
 // because some wallet extensions never answer a read while they are busy.
 const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
-export async function approveForDeposit({ signer, token, need, readAllowance, readReceipt = async () => null, onStatus = () => {}, waitMs = 120000, everyMs = 2500 }) {
+export async function approveForDeposit({ signer, token, need, enough = need, readAllowance, readReceipt = async () => null, onStatus = () => {}, waitMs = 120000, everyMs = 2500 }) {
   const t = TOKENS[token];
   if (!t || t.native || need <= 0n) return 'not needed';
   const owner = await signer.getAddress();
@@ -69,7 +69,9 @@ export async function approveForDeposit({ signer, token, need, readAllowance, re
   const viaWallet = async () => within(c.allowance(owner, DEPOSIT_SPENDER).then(BigInt).catch(() => null), 4000);
   const have = async () => { const a = await viaUs(); return a !== null ? a : viaWallet(); };
   const before = await have();
-  if (before !== null && before >= need) return 'already approved';
+  // `enough` is what Hinkal will pull; `need` adds a small cushion. An earlier approval that covers
+  // `enough` is used as it is, so a retry never asks the wallet again.
+  if (before !== null && before >= enough) return 'already approved';
   onStatus({ step: 'approve' });
   const tx = await c.approve(DEPOSIT_SPENDER, need);
   onStatus({ step: 'approving', txHash: tx.hash });
@@ -77,11 +79,11 @@ export async function approveForDeposit({ signer, token, need, readAllowance, re
   let minedLow = 0;
   for (;;) {
     const a = await have();
-    if (a !== null && a >= need) break;
+    if (a !== null && a >= enough) break;
     const rc = await within(readReceipt(tx.hash).catch(() => null), 8000);
     if (rc && rc.status !== undefined && BigInt(rc.status) === 0n) throw new Error(`Your ${token} approval failed on BNB Chain, so nothing was deposited. Try again.`);
     // Mined but the approved amount is below what Hinkal pulls (for example, edited lower in the wallet).
-    if (rc && a !== null && a < need && ++minedLow >= 3) throw new Error(`Your wallet approved less ${token} than the deposit needs (${ethers.formatUnits(need, t.decimals)} ${token}). Nothing was deposited. Try again and keep the amount your wallet suggests.`);
+    if (rc && a !== null && a < enough && ++minedLow >= 3) throw new Error(`Your wallet approved less ${token} than the deposit needs (${ethers.formatUnits(need, t.decimals)} ${token}). Nothing was deposited. Try again and keep the amount your wallet suggests.`);
     if (Date.now() > until) throw new Error(`Your ${token} approval has not shown up on BNB Chain yet. Nothing was deposited. Wait a minute, then try again: if it went through, Spoofless skips straight to the deposit.`);
     await new Promise((r) => setTimeout(r, everyMs));
   }
