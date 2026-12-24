@@ -42,22 +42,23 @@ Check a few yourself (latest count):
 | 315.00 USDT | [payment](https://bscscan.com/tx/0x3507bbdd542f56bd2e38caab0e07b971e92f80ae277dd7a6366682f7bb05f9ac) | [first fake, +73s](https://bscscan.com/tx/0xb43c6d95a7894ac58603ed31518714ed9e3d714b0b1202ae8f0106dab42174c9) | 5 |
 | 448.46 USDT | [payment](https://bscscan.com/tx/0x2ce7f57dd68eda55e5a1fcfde2109776d094783fc72849eac37b922aecf1b92f) | [first fake, +32s](https://bscscan.com/tx/0x50c154f797579f58899d46822f99e4b9982ed4d05156a7af0de7a0ec06dd24b7) | 5 |
 
-### Our own real send
+### Our own real sends
 
-On 2026-12-24 we paid 5 USDT through the live app, from one of our wallets to another, in Standard mode.
+On 2026-12-24 we paid through the live app twice, between two of our own wallets, in Standard mode.
 
-| Step | What happened | On BscScan |
+| Step | 5 USDT, wallet A to wallet B | 0.009 BNB, wallet B to wallet A |
 |---|---|---|
-| Approve | 5.1 USDT approved to Hinkal's deposit contract | in the sender's wallet history |
-| Deposit | 5.03 USDT (5 plus Hinkal's fees) into Hinkal's pool | [deposit](https://bscscan.com/tx/0xf23d58ae02f8c8252293301d006e2946a4b245d8628b9b9d54c828c50fb367c0) |
-| Payout | 5 USDT from the pool to the receiving wallet, 07:15:02 UTC, block 141174901 | [payout](https://bscscan.com/tx/0xd8b860b12a690fb8a720b66c802cd0ad0b8a50b49c4f48bfdc0e766d51f8a57f) |
-| Fakes | 0 on the sender in the 20 minutes after the deposit (live Scan, 07:23 and 07:33 UTC) | |
+| Approve | [5.1 USDT](https://bscscan.com/tx/0x8aab86d198c5e810cac57d44d46ef5661fd2b6f3a3b2e44fbef8546fd5d61a09) to Hinkal's deposit contract | not needed for BNB |
+| Deposit into Hinkal's pool | [5.03 USDT](https://bscscan.com/tx/0xf23d58ae02f8c8252293301d006e2946a4b245d8628b9b9d54c828c50fb367c0), 07:11 UTC | [0.009069 BNB](https://bscscan.com/tx/0x9ec6b77d40b0562aa7c534af2427336b5eecd7f8039e1fce08c03e1c4025db7f), 08:17 UTC |
+| Payout from the pool | [5 USDT](https://bscscan.com/tx/0xd8b860b12a690fb8a720b66c802cd0ad0b8a50b49c4f48bfdc0e766d51f8a57f), 07:15 UTC, block 141174901 | [0.009 BNB](https://bscscan.com/tx/0x94ac2b0dea020b551aa3250efae807ce26870e5d15fd94eca01ec176d003b0d2) (internal transaction), 09:10 UTC, block 141190312 |
+| Wait | about 4 minutes | 53 minutes |
+| Fakes on the sender, 20 min after | 0 (live Scan, 07:23 and 07:33 UTC) | not counted: our fake counts cover USDT and USDC |
 
-The receiving wallet's only transfer is the payout from the pool. No transfer from the sender to it exists, so there is no payee for a poisoner to copy.
+Neither wallet's history shows a transfer to or from the other, so there is no payee for a poisoner to copy. The BNB payout's relayer fee (0.0000687 BNB) was part of the deposit and went from the pool to Hinkal's relayer in the same transaction.
 
-It paid out about 3 minutes after the deposit, near the short end of Standard's random wait, so the amount and time could still be matched. Split mode makes that harder.
+The USDT payout came after about 4 minutes, near the short end of Standard's random wait, so its amount and time could still be matched. The BNB payout waited 53 minutes. Split mode makes matching harder still.
 
-This send found a bug: the deposit failed with "transfer amount exceeds allowance" when the wallet approved exactly 5 USDT, because Hinkal pulls the amount plus fees. Spoofless now asks for the full amount with a small cushion, shows it, reads the approval on BNB Chain before the deposit, and stops with both numbers if the wallet approves too little.
+The USDT send found a bug: the deposit failed with "transfer amount exceeds allowance" when the wallet approved exactly 5 USDT, because Hinkal pulls the amount plus fees. Spoofless now asks for the full amount with a small cushion, shows it, reads the approval on BNB Chain before the deposit, and stops with both numbers if the wallet approves too little.
 
 ### We attacked our own rule
 
@@ -97,7 +98,7 @@ What is in it:
 - **Fees shown before you send**: Hinkal's 0.25% plus its relayer fee per payout (Split pays it twice), priced by Hinkal when you send. BNB gas for the deposit shows in your wallet. Spoofless adds nothing.
 - **Scan**: any BNB wallet, no connect needed. A radar shows each fake by how many minutes after the payment it landed, with BscScan links.
 - **Activity and tracker**: every private payment with its deposit and payout on BscScan, a copyable receipt and a "it's on its way" message.
-- **Proof**: the numbers from `count/`, our own real send, and real payment and fake pairs that open on BscScan.
+- **Proof**: the numbers from `count/`, our own two real sends, and real payment and fake pairs that open on BscScan.
 - **Network meter**: calm, busy or crowded, read from how full the last 5 BNB blocks are and the gas price, from a public BNB node.
 - Works on phone, tablet and desktop. Respects reduced motion. No accounts, no cookies, no analytics: contacts and activity stay in your browser.
 

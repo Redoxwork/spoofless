@@ -318,9 +318,27 @@
       "payout_tx": "0xd8b860b12a690fb8a720b66c802cd0ad0b8a50b49c4f48bfdc0e766d51f8a57f",
       "payout_block": 141174901,
       "payout_time": "2026-12-24T07:15:02Z",
-      "minutes_to_payout": 3,
+      "minutes_to_payout": 4,
       "fakes_on_payer_20min": 0,
-      "payee_transfers_from_payer": 0
+      "payee_transfers_from_payer": 0,
+      "approve_tx": "0x8aab86d198c5e810cac57d44d46ef5661fd2b6f3a3b2e44fbef8546fd5d61a09"
+    },
+    {
+      "date": "2026-12-24",
+      "token": "BNB",
+      "mode": "Standard",
+      "payer": "0x43eb9be956765a6b64277be7b936069ea037e3ea",
+      "payee": "0x568887190abe027ab132085e65a73c53af7d943c",
+      "pool": "0x7cb60446d7635c68edf1c568cac74a1f98c1cfa4",
+      "deposit": "0.009069",
+      "deposit_tx": "0x9ec6b77d40b0562aa7c534af2427336b5eecd7f8039e1fce08c03e1c4025db7f",
+      "deposit_time": "2026-12-24T08:17:49Z",
+      "payout": "0.009",
+      "payout_tx": "0x94ac2b0dea020b551aa3250efae807ce26870e5d15fd94eca01ec176d003b0d2",
+      "payout_block": 141190312,
+      "payout_time": "2026-12-24T09:10:41Z",
+      "minutes_to_payout": 53,
+      "relayer_fee": "0.0000687"
     }
   ]
 }
